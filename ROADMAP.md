@@ -12,12 +12,20 @@
 
 *(2026-10-11 — first installer release)*
 
-- Preparing the first public GitHub release with one Inno Setup installer.
+- Published [v1.0.0](https://github.com/BrianZodd/Gladius/releases/tag/v1.0.0)
+  with one Inno Setup installer, built by GitHub Actions at `6543b71`.
 - Approved red, black, and white Selected Frame icon is embedded in the app.
 - MIT retained for the original implementation; dependency license texts and
   corresponding source locations included in the installer.
-- Local verification covers install, reinstall, Start menu shortcut, uninstall,
-  and config preservation. Next: CI build verification, release, winget submission.
+- 51 tests pass. CI build and installer lifecycle checks passed; the downloaded
+  CI installer also passed local install, reinstall, Start menu targeting,
+  uninstall, and existing-config preservation checks.
+- [winget submission #450448](https://github.com/microsoft/winget-pkgs/pull/450448)
+  is open for Microsoft review. The manifest validates locally and its hash
+  matches the published installer. Local winget installation was not exercised
+  because the LocalManifestFiles setting is disabled; direct installer checks passed.
+- Next: respond to winget validation/review; user action may be needed for the
+  Microsoft contributor agreement. No package availability claim until acceptance.
 - The repository is public; the earlier private-repository status below is historical.
 
 ### Previous build checkpoint
