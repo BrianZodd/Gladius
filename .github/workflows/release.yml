@@ -20,11 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0        # the bucket step needs real history to push to main
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.12.10"
 
       - name: Install dependencies
         run: |
@@ -33,7 +33,10 @@ jobs:
           python -m pip install -r requirements-dev.txt
 
       - name: Run tests
-        run: python -m unittest test_gladius -v
+        run: python -m unittest test_gladius test_packaging -v
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
 
       - name: Check the tag matches __version__
         if: startsWith(github.ref, 'refs/tags/')
@@ -62,11 +65,31 @@ jobs:
             exit 1
           }
 
+      - name: Verify installer lifecycle
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/*-Setup.exe).FullName
+          $testDir = Join-Path $env:RUNNER_TEMP 'Gladius-install-smoke'
+          $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', "/DIR=`"$testDir`"")
+          foreach ($pass in 1..2) {
+            $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+            if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
+            if (-not (Test-Path "$testDir/gladius.exe")) { throw 'Installed executable missing' }
+            if (-not (Test-Path "$testDir/licenses/pyside-setup/LICENSES/LGPL-3.0-only.txt")) { throw 'LGPL notice missing' }
+          }
+          $version = & "$testDir/gladius.exe" --version 2>&1 | Out-String
+          if ($version -notmatch 'gladius \d+\.\d+') { throw 'Installed executable failed version check' }
+          $process = Start-Process -FilePath "$testDir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw 'Uninstall failed' }
+          $deadline = (Get-Date).AddSeconds(15)
+          while ((Test-Path "$testDir/gladius.exe") -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+          if (Test-Path "$testDir/gladius.exe") { throw 'Uninstall left executable behind' }
+
       - uses: actions/upload-artifact@v7
         with:
           name: gladius-windows
           path: |
-            dist/*.zip
+            dist/*-Setup.exe
             dist/*.sha256
 
       - name: Publish the release
@@ -76,36 +99,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" `
-            (Get-ChildItem dist/*.zip, dist/*.sha256 | ForEach-Object { $_.FullName }) `
+            (Get-ChildItem dist/*-Setup.exe | ForEach-Object { $_.FullName }) `
             --title "Gladius ${{ github.ref_name }}" `
             --generate-notes
 
-      # The Scoop bucket lives in this repo, so publishing a release and updating
-      # the bucket should never be two jobs a human can do only one of. The hash
-      # here is the one from the artifact that was just uploaded, so the manifest
-      # cannot drift from what users actually download.
-      - name: Update the Scoop bucket
+      - name: Render winget manifests
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           python packaging/render_manifests.py --from-dist
-
-          # A tag build checks out a detached HEAD, so move onto main before
-          # committing. dist/ is gitignored, so the rendered manifest survives.
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git fetch origin main
-          git checkout -B main origin/main
-
-          New-Item -ItemType Directory -Force bucket | Out-Null
-          Copy-Item dist/manifests/scoop/gladius.json bucket/gladius.json -Force
-          git add bucket/gladius.json
-          if (git diff --staged --quiet) {
-            Write-Host "bucket manifest already current"
-          } else {
-            git commit -m "scoop: bucket manifest for ${{ github.ref_name }}"
-            git push origin HEAD:main
-          }
 
       - name: Stage the winget manifests for submission
         if: startsWith(github.ref, 'refs/tags/')

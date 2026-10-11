@@ -1,11 +1,11 @@
-"""Stamp the real version and SHA256 into the winget and Scoop manifests.
+"""Stamp the real version and SHA256 into the winget installer manifests.
 
     python packaging/render_manifests.py --sha <sha256>          # version from gladius.py
     python packaging/render_manifests.py --from-dist             # read both from dist/
 
 The manifests in `packaging/` are the source of truth for everything *except*
 version and hash, which only exist once an artifact has actually been published.
-Editing four files by hand is how a hash ends up matching three of them, so this
+Editing manifests by hand is how their hashes drift, so this
 does the substitution in one place.
 
 Writes the result to `dist/manifests/` — never over the templates, so the repo
@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGING = ROOT / "packaging"
 OUT = ROOT / "dist" / "manifests"
 
-PLACEHOLDER = "REPLACE_WITH_SHA256_OF_THE_PUBLISHED_ZIP"
+PLACEHOLDER = "REPLACE_WITH_SHA256_OF_THE_PUBLISHED_INSTALLER"
 OLD_VERSION = "1.0.0"          # the version literal sitting in the templates
 
 
@@ -36,7 +36,7 @@ def read_version() -> str:
 
 
 def sha_from_dist(version: str) -> str:
-    f = ROOT / "dist" / f"gladius-{version}-win64.zip.sha256"
+    f = ROOT / "dist" / f"Gladius-{version}-Setup.exe.sha256"
     if not f.exists():
         raise SystemExit(f"{f} not found — run packaging/build.py first")
     return f.read_text(encoding="utf-8").split()[0]
@@ -49,11 +49,9 @@ def render(version: str, sha: str) -> list[Path]:
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "winget").mkdir(parents=True)
-    (OUT / "scoop").mkdir(parents=True)
 
     written = []
-    for src in sorted((PACKAGING / "winget").glob("*.yaml")) + \
-               sorted((PACKAGING / "scoop").glob("*.json")):
+    for src in sorted((PACKAGING / "winget").glob("*.yaml")):
         text = src.read_text(encoding="utf-8")
         text = text.replace(PLACEHOLDER, sha.lower())
         if version != OLD_VERSION:

@@ -26,26 +26,27 @@ Windows 10 or 11. That's it — the packaged build bundles its own Python and Py
 
 Pick whichever you already use. All of them leave you with a `gladius` command.
 
-**winget**
+**Windows installer (recommended)**
+
+Download `Gladius-<version>-Setup.exe` from the
+[latest release](https://github.com/BrianZodd/Gladius/releases/latest) and run it.
+The setup wizard installs Gladius for your Windows account, adds it to the Start
+menu, and offers a desktop shortcut. Python is bundled; no admin account is needed.
+Uninstall through Windows Settings → Apps → Installed apps. Your wallpapers and
+configuration are preserved.
+
+**winget (pending community-repository approval)**
 
 ```bash
 winget install BrianZodd.Gladius
 ```
 
-**Scoop**
+Once the winget submission is accepted, the command above also makes Gladius
+available through **[UniGetUI](https://www.marticliment.com/unigetui/)**.
 
-```bash
-scoop bucket add gladius https://github.com/BrianZodd/Gladius
-scoop install gladius/gladius
-```
-
-**[UniGetUI](https://www.marticliment.com/unigetui/)** — search for *Gladius* and install
-it from there; it shows up through whichever of winget or Scoop you have enabled.
-
-**Manual** — download `gladius-<version>-win64.zip` from the
-[releases page](https://github.com/BrianZodd/Gladius/releases/latest), unzip it anywhere,
-and run `gladius.exe`. Nothing goes into `Program Files` and nothing needs admin —
-uninstalling is deleting the folder.
+Launch Gladius from Start, or set a keyboard shortcut in the shortcut's Properties.
+By default it reads images from your Pictures\Wallpapers folder. To use another
+folder, edit `wallpaper_path` in `%APPDATA%\Gladius\config.json` after the first launch.
 
 **From source** — needs Python 3.10 or newer:
 
@@ -65,8 +66,9 @@ else, edit that one value — `gladius --config` prints the path to the file.
 
 ## Updating
 
-If you installed through a package manager, update the normal way — `winget upgrade
-BrianZodd.Gladius` or `scoop update gladius` — or press Update in UniGetUI.
+Download and run the newer setup installer to update your existing installation.
+After winget approval, you can also use `winget upgrade BrianZodd.Gladius` or
+update through UniGetUI.
 
 Gladius checks GitHub for a newer release at most once a day, and when one exists the
 footer quietly tells you, naming the exact command for how your copy was installed. The
@@ -75,7 +77,7 @@ network request runs in the background *after* the window is already up, so it c
 affect the next launch. `gladius --check-updates` forces a check.
 
 Gladius never updates itself — swapping out a running executable on Windows is a good way
-to corrupt an install, and your package manager already does it properly.
+to corrupt an install. Use the setup installer or your package manager to update.
 
 ## Keys
 
@@ -244,3 +246,8 @@ by [iamsurjog](https://github.com/iamsurjog) — full credit for the idea and th
 an original reimplementation for Windows: no code is shared between the projects.
 
 MIT — see [LICENSE](LICENSE).
+
+MIT applies to Gladius's original code. Bundled Python and Qt/PySide components
+retain their own licenses. The installer includes third-party notices, license
+texts, and links to the exact corresponding library sources. LGPL libraries
+remain dynamically loaded and replaceable.

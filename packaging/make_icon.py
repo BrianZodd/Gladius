@@ -2,14 +2,12 @@
 
     python packaging/make_icon.py
 
-The mark is taken from the app rather than invented: three tiles sheared by the
-same -0.25 the strip uses, with the middle one "selected" in the default border
-colour. At a glance it reads as the overlay itself.
+The approved Selected Frame artwork lives in icon-source.png: a red selected
+wallpaper frame, white landscape, and dark slanted side tiles.
 
 Writes a real multi-resolution .ico (16-256 px) by assembling PNG-compressed
-entries, which Windows has accepted since Vista. Qt can write .ico directly but
-only at a single size, and a 256 px icon downscaled to the 16 px taskbar slot
-looks like mud.
+entries, which Windows has accepted since Vista. Each entry is scaled directly
+from the full-resolution artwork so Windows can load its requested size.
 
 Re-run after changing the design; the result is committed, so a build never
 depends on this script.
@@ -21,59 +19,15 @@ import struct
 import sys
 from pathlib import Path
 
-# Must be set before Qt initialises: this script only ever paints onto a QImage,
-# and asking for a real window system would fail outright in CI.
+# No window system is needed to convert the artwork, including in CI.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QBuffer, QByteArray, QPointF, Qt
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPolygonF
+from PySide6.QtCore import QBuffer, QByteArray, Qt
+from PySide6.QtGui import QGuiApplication, QImage
 
 OUT = Path(__file__).resolve().parent / "gladius.ico"
+SOURCE = OUT.with_name("icon-source.png")
 SIZES = [16, 24, 32, 48, 64, 128, 256]
-
-BG = QColor("#1B1B1F")          # near-black, so it reads on light and dark taskbars
-ACCENT = QColor("#C27B63")      # the app's default selection border
-TILE = QColor("#4A4A52")        # unselected tiles
-SHEAR = -0.25                   # StripView's SHEAR_X
-
-
-def render(size: int) -> QImage:
-    img = QImage(size, size, QImage.Format_ARGB32)
-    img.fill(Qt.transparent)
-
-    p = QPainter(img)
-    p.setRenderHint(QPainter.Antialiasing)
-
-    # rounded backdrop
-    radius = size * 0.22
-    p.setPen(Qt.NoPen)
-    p.setBrush(BG)
-    p.drawRoundedRect(0, 0, size, size, radius, radius)
-
-    # three sheared tiles, centre one selected
-    tile_w = size * 0.20
-    gap = size * 0.07
-    tile_h = size * 0.42
-    top = (size - tile_h) / 2
-    total = tile_w * 3 + gap * 2
-    left = (size - total) / 2
-    lean = tile_h * SHEAR
-
-    for i in range(3):
-        x = left + i * (tile_w + gap)
-        # Matches the strip: Qt's shear(-0.25, 0) is x' = x - 0.25y, so the bottom
-        # edge slides left and the top edge sits to its right.
-        poly = QPolygonF([
-            QPointF(x + lean / 2, top + tile_h),
-            QPointF(x - lean / 2, top),
-            QPointF(x + tile_w - lean / 2, top),
-            QPointF(x + tile_w + lean / 2, top + tile_h),
-        ])
-        p.setBrush(ACCENT if i == 1 else TILE)
-        p.drawPolygon(poly)
-
-    p.end()
-    return img
 
 
 def png_bytes(img: QImage) -> bytes:
@@ -105,9 +59,13 @@ def write_ico(path: Path, images: list[QImage]) -> None:
 
 
 def main() -> int:
-    _app = QGuiApplication([])      # QPainter needs a live Qt app, even offscreen
+    _app = QGuiApplication([])
 
-    images = [render(s) for s in SIZES]
+    source = QImage(str(SOURCE))
+    if source.isNull() or source.width() != source.height():
+        raise SystemExit(f"expected square icon artwork at {SOURCE}")
+    images = [source.scaled(s, s, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+              for s in SIZES]
     write_ico(OUT, images)
     print(f"wrote {OUT}  ({OUT.stat().st_size:,} bytes, sizes: "
           f"{', '.join(str(s) for s in SIZES)})")

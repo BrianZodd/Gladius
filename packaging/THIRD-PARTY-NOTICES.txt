@@ -1,0 +1,25 @@
+Gladius is an original Windows implementation, licensed under MIT.
+The wallpaper-carousel concept was inspired by hyprquickpaper by iamsurjog.
+No upstream source files or assets are included in this distribution.
+
+This application uses Qt, PySide6, and Shiboken6 6.12.0, copyright The Qt
+Company Ltd. and contributors, under LGPLv3 where applicable. Dependency
+license texts, copyright notices, and third-party attributions are in licenses/.
+Exact corresponding source downloads are listed in licenses/SOURCES.txt.
+These unmodified library sources are freely available from the listed Qt
+servers. If a source link stops working, report it through the project issues
+page so the corresponding source can be made available.
+
+Qt and PySide are dynamically loaded from _internal/. You may replace those
+libraries with compatible modified versions and run the modified application.
+Reverse engineering for debugging modifications to LGPL libraries is permitted.
+To rebuild Gladius: obtain its MIT source from https://github.com/BrianZodd/Gladius,
+install Python 3.12, install requirements.txt and requirements-dev.txt, install
+Inno Setup 6, and run python packaging/build.py. No signing or activation key
+is required. The installer places ordinary replaceable files on your computer.
+
+Python is distributed under the PSF license and historical licenses, reproduced
+in licenses/Python-LICENSE.txt. The PyInstaller bootloader is distributed under
+GPL with its bootloader exception, reproduced in licenses/PyInstaller-COPYING.txt.
+Bundled Qt third-party software retains its respective licenses; Gladius's MIT
+license does not replace these dependency licenses.

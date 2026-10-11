@@ -10,6 +10,18 @@
 
 ## Current focus
 
+*(2026-10-11 — first installer release)*
+
+- Preparing the first public GitHub release with one Inno Setup installer.
+- Approved red, black, and white Selected Frame icon is embedded in the app.
+- MIT retained for the original implementation; dependency license texts and
+  corresponding source locations included in the installer.
+- Local verification covers install, reinstall, Start menu shortcut, uninstall,
+  and config preservation. Next: CI build verification, release, winget submission.
+- The repository is public; the earlier private-repository status below is historical.
+
+### Previous build checkpoint
+
 *(2026-08-20 — v1 build session)*
 
 - **Done this session**: all blueprint stages executed — `gladius.py` built bottom-up

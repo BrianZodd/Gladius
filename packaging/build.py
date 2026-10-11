@@ -4,8 +4,8 @@
 
 Produces, under `dist/`:
     gladius/                     the PyInstaller onedir bundle
-    gladius-<version>-win64.zip  the release artifact
-    gladius-<version>-win64.zip.sha256
+    Gladius-<version>-Setup.exe  the release installer
+    Gladius-<version>-Setup.exe.sha256  local verification metadata
 
 Onedir, never onefile. Onefile unpacks the whole bundle to a temp folder on
 *every* launch — seconds, with a payload as big as PySide6 — which would defeat
@@ -13,16 +13,16 @@ the point of an overlay you summon with a hotkey. Onedir starts about as fast as
 running the .py directly, and the zip-of-a-folder shape is exactly what both
 winget (zip + nested portable) and Scoop want.
 
-Requires PyInstaller (`pip install pyinstaller`); everything else is stdlib.
+Requires PyInstaller and Inno Setup 6.
 """
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shutil
 import subprocess
 import sys
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -88,26 +88,49 @@ def run_pyinstaller(version: str) -> Path:
     cmd.append(str(ROOT / "gladius.py"))
 
     print("$", " ".join(cmd))
-    subprocess.run(cmd, check=True)
+    environment = os.environ.copy()
+    windows = Path(os.environ["SystemRoot"])
+    # DLL discovery must not pick up incompatible libraries from unrelated tools.
+    environment["PATH"] = os.pathsep.join(str(p) for p in (
+        Path(sys.base_prefix), Path(sys.base_prefix) / "Scripts",
+        windows / "System32", windows, windows / "System32" / "Wbem"))
+    subprocess.run(cmd, check=True, env=environment)
 
     out = DIST / NAME
     exe = out / f"{NAME}.exe"
     if not exe.exists():
         raise SystemExit(f"expected {exe} to exist after the build")
+    # This unused input plugin is GPL-only; the wallpaper picker uses no keyboard UI.
+    for relative in ("_internal/PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",
+                     "_internal/PySide6/Qt6VirtualKeyboard.dll"):
+        (out / relative).unlink(missing_ok=True)
+    subprocess.run([sys.executable, str(ROOT / "packaging" / "collect_licenses.py")],
+                   check=True)
     return out
 
 
-def make_zip(bundle: Path, version: str) -> Path:
-    """Zip the bundle with a `gladius/` prefix, so extraction always lands in a
-    folder rather than spraying ~200 files into the user's Downloads."""
-    zip_path = DIST / f"{NAME}-{version}-win64.zip"
-    if zip_path.exists():
-        zip_path.unlink()
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(bundle.rglob("*")):
-            if f.is_file():
-                z.write(f, Path(NAME) / f.relative_to(bundle))
-    return zip_path
+def find_iscc() -> str:
+    compiler = shutil.which("ISCC")
+    if compiler:
+        return compiler
+    for variable in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(variable)
+        if not base:
+            continue
+        for relative in ("Inno Setup 6/ISCC.exe", "Programs/Inno Setup 6/ISCC.exe"):
+            path = Path(base) / relative
+            if path.is_file():
+                return str(path)
+    raise SystemExit("Inno Setup 6 is required: winget install JRSoftware.InnoSetup")
+
+
+def build_installer(version: str) -> Path:
+    output = DIST / f"Gladius-{version}-Setup.exe"
+    subprocess.run([find_iscc(), f"/DAppVersion={version}", f"/O{DIST}",
+                    str(ROOT / "packaging" / "gladius.iss")], check=True)
+    if not output.is_file():
+        raise SystemExit(f"expected installer at {output}")
+    return output
 
 
 def sha256(path: Path) -> str:
@@ -125,22 +148,23 @@ def main() -> int:
     version = read_version()
     print(f"building gladius {version}")
 
-    bundle = run_pyinstaller(version)
-    zip_path = make_zip(bundle, version)
-    digest = sha256(zip_path)
-    (DIST / f"{zip_path.name}.sha256").write_text(
-        f"{digest}  {zip_path.name}\n", encoding="utf-8")
+    find_iscc()
+    run_pyinstaller(version)
+    installer = build_installer(version)
+    digest = sha256(installer)
+    (DIST / f"{installer.name}.sha256").write_text(
+        f"{digest}  {installer.name}\n", encoding="utf-8")
 
-    size_mb = zip_path.stat().st_size / (1024 * 1024)
+    size_mb = installer.stat().st_size / (1024 * 1024)
     print()
     print(f"  version : {version}")
-    print(f"  zip     : {zip_path}  ({size_mb:.1f} MB)")
+    print(f"  setup   : {installer}  ({size_mb:.1f} MB)")
     print(f"  sha256  : {digest}")
     print()
-    print("Manifest values — paste these into the winget/Scoop manifests:")
-    print(f"  InstallerSha256 / hash : {digest}")
+    print("Manifest values — paste these into the winget manifests:")
+    print(f"  InstallerSha256 : {digest}")
     print(f"  url  : https://github.com/BrianZodd/Gladius/releases/download/"
-          f"v{version}/{zip_path.name}")
+          f"v{version}/{installer.name}")
     return 0
 
 

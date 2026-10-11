@@ -13,8 +13,8 @@
 **Gladius** is a keyboard-driven wallpaper picker overlay for Windows — a faithful PySide6
 port of [hyprquickpaper](https://github.com/iamsurjog/hyprquickpaper) (Linux/Wayland). Hotkey
 → fullscreen translucent overlay → horizontal strip of wallpaper thumbnails → vim-key scroll
-→ pick → wallpaper set via Win32 → app exits. Free and open source (MIT); repo private for
-now, public later. Short build, then maintenance-only.
+→ pick → wallpaper set via Win32 → app exits. Free and open source (MIT); the repo
+is public. Short build, then maintenance-only.
 
 **Status**: v1 shipped 2026-08-20 — built, live-tested under komorebi, maintenance mode.
 `gladius.py` (~860 lines) + `test_gladius.py` (28 tests). The planning scaffolds (`SPEC.md`,
@@ -28,10 +28,12 @@ in ROADMAP.md.
   `unittest` in `test_gladius.py` — `python -m unittest test_gladius -v`.
 - User config auto-creates at `%APPDATA%\Gladius\config.json`; thumbnail cache and transcode
   scratch under `%LOCALAPPDATA%\Gladius\`. Nothing user-specific is committed.
-- **Distribution**: `packaging/build.py` makes a PyInstaller *onedir* zip (never onefile —
+- **Distribution**: `packaging/build.py` makes an Inno Setup installer around a PyInstaller
+  *onedir* bundle (never onefile —
   it would unpack on every launch and kill the hotkey premise); tag `v*` fires
-  `.github/workflows/release.yml`, which builds, releases, and refreshes `bucket/`.
-  Channels are winget + Scoop, which is what makes it installable via UniGetUI. Runbook:
+  `.github/workflows/release.yml`, which builds and releases one setup executable.
+  winget submission is separate; Scoop is deferred. Dependency licenses and
+  source locations are bundled by `packaging/collect_licenses.py`. Runbook:
   `packaging/RELEASING.md`.
 - Host integration (dev machine): whkd hotkey `alt + w` in `~/.config/whkdrc` (whkd reads
   config at startup only — restart it after edits); komorebi kept away via the `Qt.Tool`

@@ -9,6 +9,8 @@ The append-only ledger of *what changed and why* — project substance (product 
 - 2026-08-20 — v1 build session (spike verdicts, production hardening, live acceptance)
 - 2026-08-20 — Scaffold retirement + release gated behind shakedown testing
 - 2026-08-20 — Distribution: packaged exe, winget + Scoop, non-blocking update check
+- 2026-10-11 — Red, black, and white Selected Frame icon
+- 2026-10-11 — Windows setup installer and winget submission
 
 ---
 
@@ -231,3 +233,29 @@ The manifests are templates with a placeholder hash, rendered by
 published — and hand-editing four files is how a hash ends up matching three of them. CI
 renders and commits the Scoop manifest itself using the hash of the artifact it just
 uploaded, so the bucket cannot drift from what users actually download.
+
+## 2026-10-11 — Red, black, and white Selected Frame icon
+
+The approved icon uses a red selected wallpaper frame, white mountain and sun,
+dark side tiles, and a black rounded backdrop. It preserves the overlay's slanted
+carousel identity while adopting the requested red, black, and white palette.
+`packaging/icon-source.png` retains the approved artwork as build-time source;
+`packaging/make_icon.py` converts it into the committed multi-resolution Windows
+icon. No runtime dependency is added.
+
+## 2026-10-11 — Windows setup installer and winget submission
+
+The first public release ships one Inno Setup installer rather than a portable
+ZIP. It installs the existing fast-launch onedir bundle per user, adds a Start
+menu shortcut and optional desktop shortcut, and registers an uninstaller.
+Uninstall preserves wallpaper files and user configuration. The installer is
+also the artifact submitted to winget; the portable Scoop channel is deferred.
+`packaging/gladius.iss` and `test_packaging.py` are distribution-only additions.
+Inno Setup is a build tool, not a runtime dependency. The installer is unsigned.
+
+Keep MIT for Gladius's original implementation. Upstream has no license;
+attribution does not grant permission to copy its code. Dependency notices and
+matching source locations are included by `packaging/collect_licenses.py`.
+Remove the unused GPL-only Qt virtual-keyboard plugin from the binary bundle.
+Build-time DLL discovery uses a restricted Python/Windows search path to avoid
+bundling incompatible native libraries from unrelated developer tools.
