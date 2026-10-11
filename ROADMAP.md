@@ -24,8 +24,11 @@
   is open for Microsoft review. The manifest validates locally and its hash
   matches the published installer. Local winget installation was not exercised
   because the LocalManifestFiles setting is disabled; direct installer checks passed.
-- Next: respond to winget validation/review; user action may be needed for the
-  Microsoft contributor agreement. No package availability claim until acceptance.
+- Microsoft bot requires Brian to read and accept its contributor agreement:
+  [CLA instructions](https://github.com/microsoft/winget-pkgs/pull/450448#issuecomment-6106055748).
+  Initial PR validation passed; package validation/review remain pending.
+  Next: Brian's CLA decision, then respond to winget validation/review.
+  No package availability claim until acceptance.
 - The repository is public; the earlier private-repository status below is historical.
 
 ### Previous build checkpoint
