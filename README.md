@@ -48,14 +48,9 @@ menu, and offers a desktop shortcut. Python is bundled; no admin account is need
 Uninstall through Windows Settings → Apps → Installed apps. Your wallpapers and
 configuration are preserved.
 
-**winget (pending community-repository approval)**
-
-```bash
-winget install BrianZodd.Gladius
-```
-
-Once the winget submission is accepted, the command above also makes Gladius
-available through **[UniGetUI](https://www.marticliment.com/unigetui/)**.
+**winget — not available yet.** A winget package (`BrianZodd.Gladius`) is planned
+but not published, so `winget install` won't find it today. Once it lands, Gladius
+will also show up in **[UniGetUI](https://www.marticliment.com/unigetui/)**.
 
 Launch Gladius from Start, or set a keyboard shortcut in the shortcut's Properties.
 The installer does not add `gladius` to your `PATH`; the commands in the CLI section
@@ -82,8 +77,7 @@ else, edit that one value — `gladius --config` prints the path to the file.
 ## Updating
 
 Download and run the newer setup installer to update your existing installation.
-Once the winget package is accepted, `winget upgrade BrianZodd.Gladius` (or UniGetUI)
-will work too.
+winget and UniGetUI updates will follow once the winget package is published.
 
 Gladius checks GitHub for a newer release at most once a day, and when one exists the
 footer quietly tells you, naming the upgrade command for how your copy was installed (or the releases page). The
