@@ -1,3 +1,16 @@
+<p align="center">
+  <img src=".github/readme-banner.svg" alt="Gladius — keyboard-driven wallpaper picker overlay for Windows" width="100%">
+</p>
+
+<p align="center">
+  <!-- stack badges, one per line, in the order: languages → frameworks/runtimes → data/infra → tooling -->
+  <img alt="Python" src="https://img.shields.io/badge/-Python-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="PySide6" src="https://img.shields.io/badge/-PySide6-41CD52?style=flat-square&logo=qt&logoColor=white">
+  <img alt="Windows" src="https://img.shields.io/badge/-Windows-0078D4?style=flat-square&logo=windows&logoColor=white">
+  <img alt="GitHub Actions" src="https://img.shields.io/badge/-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white">
+  <img alt="License: MIT" src="https://img.shields.io/badge/-MIT-yellow?style=flat-square">
+</p>
+
 # Gladius
 
 A keyboard-driven wallpaper picker for Windows.
@@ -24,7 +37,7 @@ Windows 10 or 11. That's it — the packaged build bundles its own Python and Py
 
 ## Install
 
-Pick whichever you already use. All of them leave you with a `gladius` command.
+Pick whichever suits you.
 
 **Windows installer (recommended)**
 
@@ -45,6 +58,8 @@ Once the winget submission is accepted, the command above also makes Gladius
 available through **[UniGetUI](https://www.marticliment.com/unigetui/)**.
 
 Launch Gladius from Start, or set a keyboard shortcut in the shortcut's Properties.
+The installer does not add `gladius` to your `PATH`; the commands in the CLI section
+below assume you run `gladius.exe` from its install folder or have added it yourself.
 By default it reads images from your Pictures\Wallpapers folder. To use another
 folder, edit `wallpaper_path` in `%APPDATA%\Gladius\config.json` after the first launch.
 
@@ -67,17 +82,17 @@ else, edit that one value — `gladius --config` prints the path to the file.
 ## Updating
 
 Download and run the newer setup installer to update your existing installation.
-After winget approval, you can also use `winget upgrade BrianZodd.Gladius` or
-update through UniGetUI.
+Once the winget package is accepted, `winget upgrade BrianZodd.Gladius` (or UniGetUI)
+will work too.
 
 Gladius checks GitHub for a newer release at most once a day, and when one exists the
-footer quietly tells you, naming the exact command for how your copy was installed. The
+footer quietly tells you, naming the upgrade command for how your copy was installed (or the releases page). The
 check never happens on the launch path: the overlay reads a small cached file, and the
 network request runs in the background *after* the window is already up, so it can only
 affect the next launch. `gladius --check-updates` forces a check.
 
 Gladius never updates itself — swapping out a running executable on Windows is a good way
-to corrupt an install. Use the setup installer or your package manager to update.
+to corrupt an install. Use the setup installer (or winget, once available) to update.
 
 ## Keys
 
@@ -108,7 +123,8 @@ written straight to `config.json`, so it survives the next launch.
 | `gladius --version` | print the version |
 | `gladius --check-updates` | check for a newer release right now |
 
-*(From source, that's `python gladius.py --random` and so on.)*
+*(From source, that's `python gladius.py --random` and so on. The commands assume
+`gladius.exe` is on your `PATH`; otherwise run it from its install folder.)*
 
 Launching a second time while the overlay is open does nothing, so a mashed hotkey can't stack
 overlays.
@@ -165,9 +181,7 @@ safe to run unattended.
 *(Running from source? Substitute `'C:\path\to\pythonw.exe' 'C:\path\to\gladius.py'` for
 `gladius.exe` in any of the above — `pythonw` is what keeps a console from flashing.)*
 
-To find where a package manager put the exe: `scoop which gladius`, or
-`winget list BrianZodd.Gladius` and look under
-`%LOCALAPPDATA%\Microsoft\WinGet\Packages\`.
+The setup installer puts `gladius.exe` in `%LOCALAPPDATA%\Programs\Gladius\` by default.
 
 ## Tiling window managers
 
@@ -215,15 +229,17 @@ Gladius tries hard to work on machines that aren't the one it was written on.
 
 ## Repo layout
 
-Everything runs from `gladius.py` — a single file, plus a stdlib `unittest` suite:
+Everything runs from `gladius.py` — a single file, plus stdlib `unittest` suites:
 
 ```
 gladius.py           the entire application
 test_gladius.py      unit tests:  python -m unittest test_gladius -v
 requirements.txt     PySide6
 requirements-dev.txt PyInstaller — build time only
-packaging/           build script, release runbook, winget + Scoop manifests
-bucket/              the Scoop bucket for this app
+test_packaging.py    packaging tests (run with test_gladius in CI)
+packaging/           installer build script, release runbook, winget manifests, Scoop template
+bucket/              Scoop bucket placeholder (no manifest published yet)
+.github/workflows/   tag-driven release build
 ```
 
 Building the distributable yourself: see [packaging/RELEASING.md](packaging/RELEASING.md).
