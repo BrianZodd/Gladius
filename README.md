@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme-banner.svg" alt="Gladius, a keyboard-driven wallpaper picker overlay for Windows" width="100%">
+  <img src=".github/readme-banner.webp" alt="Gladius, a keyboard-driven wallpaper picker overlay for Windows" width="100%">
 </p>
 
 <p align="center">
