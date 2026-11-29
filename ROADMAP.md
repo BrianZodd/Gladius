@@ -20,15 +20,13 @@
 - 51 tests pass. CI build and installer lifecycle checks passed; the downloaded
   CI installer also passed local install, reinstall, Start menu targeting,
   uninstall, and existing-config preservation checks.
-- [winget submission #450448](https://github.com/microsoft/winget-pkgs/pull/450448)
-  is open for Microsoft review. The manifest validates locally and its hash
-  matches the published installer. Local winget installation was not exercised
-  because the LocalManifestFiles setting is disabled; direct installer checks passed.
-- Microsoft bot requires Brian to read and accept its contributor agreement:
-  [CLA instructions](https://github.com/microsoft/winget-pkgs/pull/450448#issuecomment-6106055748).
-  Initial PR validation passed; package validation/review remain pending.
-  Next: Brian's CLA decision, then respond to winget validation/review.
-  No package availability claim until acceptance.
+- winget: the first submission (#450448) passed every validation stage but was
+  closed 2026-11-09 as "Stale CLA". Resubmitted 2026-11-29 with identical
+  manifests as [#492552](https://github.com/microsoft/winget-pkgs/pull/492552)
+  (fork branch `gladius-1.0.0`; deleted once merged or closed).
+  Next: Brian comments `@microsoft-github-policy-service agree` on #492552, then
+  moderator approval. No package availability claim until acceptance.
+  Local winget installation was not exercised (LocalManifestFiles disabled).
 - The repository is public; the earlier private-repository status below is historical.
 
 ### Previous build checkpoint

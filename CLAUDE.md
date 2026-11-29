@@ -18,7 +18,7 @@ is public. Short build, then maintenance-only.
 
 **Status**: v1 shipped 2026-08-20 — built, live-tested under komorebi, maintenance mode.
 First public installer release: v1.0.0 on 2026-10-11, with the Selected Frame icon.
-51 tests and CI installer lifecycle checks passed; winget PR #450448 is pending.
+51 tests and CI installer lifecycle checks passed; winget PR #492552 is pending.
 `gladius.py` + `test_gladius.py` and `test_packaging.py`. The planning scaffolds (`SPEC.md`,
 `BLUEPRINT.md`, `RESEARCH-notes.md`) have self-destructed per their headers; their essence is
 in ARCHIVE.md and DECISIONS.md. Current distribution status lives in ROADMAP.md.
