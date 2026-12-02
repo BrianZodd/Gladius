@@ -24,8 +24,9 @@
   closed 2026-11-09 as "Stale CLA". Resubmitted 2026-11-29 with identical
   manifests as [#492552](https://github.com/microsoft/winget-pkgs/pull/492552)
   (fork branch `gladius-1.0.0`; deleted once merged or closed).
-  CLA signed 2026-11-29 (`license/cla` passing). Next: validation pipeline, then
-  moderator approval. No package availability claim until acceptance.
+  CLA signed 2026-11-29 (`license/cla` passing). As of 2026-12-01 all ten validation
+  stages pass (`Validation-Completed`, `Azure-Pipeline-Passed`); waiting on moderator
+  approval. No package availability claim until acceptance.
   Local winget installation was not exercised (LocalManifestFiles disabled).
 - The repository is public; the earlier private-repository status below is historical.
 
