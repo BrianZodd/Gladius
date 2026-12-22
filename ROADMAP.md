@@ -14,9 +14,9 @@
 
 - Gladius no longer needs whkd: it registers its own hotkey (default Alt+W). Why it is built
   this way is in DECISIONS.md, 2026-12-22.
-- Carry-over: branch `hotkey-without-whkd` holds this work until the Testing queue below
-  passes, then it merges into `main`. Expires 2026-12-29.
-- After the merge: a new release, once Brian approves it.
+- Merged into `main` untested by Brian's call; he will open testing later. The public
+  download is still 1.0.0, which has no built-in hotkey.
+- Next: run the Testing queue below, then a new release once Brian approves it.
 
 ### Testing queue
 
