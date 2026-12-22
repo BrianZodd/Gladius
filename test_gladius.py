@@ -302,5 +302,65 @@ class UpgradeCommandTests(unittest.TestCase):
         self.assertIn("scoop update", gladius.upgrade_command(p))
 
 
+class HotkeyTests(unittest.TestCase):
+    def test_parses_and_normalizes(self):
+        self.assertEqual(gladius.parse_hotkey("alt + w"), ("Alt+W", 0x1, 0x57))
+        self.assertEqual(gladius.parse_hotkey("SHIFT+control+5"), ("Ctrl+Shift+5", 0x6, 0x35))
+        self.assertEqual(gladius.parse_hotkey("win+f9"), ("Win+F9", 0x8, 0x78))
+        self.assertEqual(gladius.parse_hotkey("F24"), ("F24", 0, 0x87))
+        self.assertEqual(gladius.parse_hotkey("ctrl+space"), ("Ctrl+Space", 0x2, 0x20))
+
+    def test_rejects_unusable(self):
+        for bad in ("", "+", "w", "shift+w", "alt", "alt+", "alt+f25", "alt+f0",
+                    "hyper+w", "alt+ww", "alt+é", "off", None, 7, ["alt", "w"]):
+            self.assertIsNone(gladius.parse_hotkey(bad), bad)
+
+    def test_settings_choices_are_all_usable(self):
+        choices = next(v for k, _, v in gladius.SETTINGS_ROWS if k == "hotkey")
+        for choice in choices:
+            if choice != gladius.HOTKEY_OFF:
+                self.assertEqual(gladius.parse_hotkey(choice)[0], choice)
+
+    def test_config_keeps_off_apart_from_never_chosen(self):
+        for raw, expected in (("alt+w", "Alt+W"), ("OFF", "off"), (False, "off"),
+                              (None, None), ("nonsense", None)):
+            cfg = gladius.Config(hotkey=raw)
+            cfg._sanitize()
+            self.assertEqual(cfg.hotkey, expected, raw)
+
+    def test_startup_command_for_packaged_copy(self):
+        with mock.patch.object(gladius.sys, "frozen", True, create=True), \
+                mock.patch.object(gladius.sys, "executable", r"C:\apps\gladius.exe"):
+            self.assertEqual(gladius.launch_command("--background"),
+                             [r"C:\apps\gladius.exe", "--background"])
+
+
+class HotkeyCommandTests(unittest.TestCase):
+    def setUp(self):
+        for target, name in ((gladius.Config, "save"), (gladius, "apply_hotkey"),
+                             (gladius, "print")):
+            patcher = mock.patch.object(target, name, create=name == "print")
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+
+    def test_installer_default_never_overrides_a_choice(self):
+        for saved, expected in ((None, "Alt+W"), ("off", "off"), ("F9", "F9")):
+            cfg = gladius.Config(hotkey=saved)
+            self.assertEqual(gladius.hotkey_command("default", cfg), 0)
+            self.assertEqual(cfg.hotkey, expected)
+            self.apply_hotkey.assert_called_with(expected)
+
+    def test_bad_hotkey_changes_nothing(self):
+        cfg = gladius.Config(hotkey="Alt+W")
+        self.assertEqual(gladius.hotkey_command("w", cfg), 2)
+        self.assertEqual(cfg.hotkey, "Alt+W")
+        self.save.assert_not_called()
+        self.apply_hotkey.assert_not_called()
+
+    def test_hotkey_in_use_is_reported(self):
+        self.apply_hotkey.return_value = False
+        self.assertEqual(gladius.hotkey_command("alt+w", gladius.Config()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,7 @@ The append-only ledger of *what changed and why* — project substance (product 
 - 2026-08-20 — Distribution: packaged exe, winget + Scoop, non-blocking update check
 - 2026-10-11 — Red, black, and white Selected Frame icon
 - 2026-10-11 — Windows setup installer and winget submission
+- 2026-12-22 — Built-in global hotkey, no whkd needed
 
 ---
 
@@ -259,3 +260,21 @@ matching source locations are included by `packaging/collect_licenses.py`.
 Remove the unused GPL-only Qt virtual-keyboard plugin from the binary bundle.
 Build-time DLL discovery uses a restricted Python/Windows search path to avoid
 bundling incompatible native libraries from unrelated developer tools.
+
+## 2026-12-22 — Built-in global hotkey, no whkd needed
+
+Gladius relied on an outside hotkey program (whkd), which most people who install a public
+app do not have. It now registers its own hotkey, default Alt+W, changeable in the settings
+panel or with `--hotkey`. This reverses the v1 "no tray/daemon mode" non-goal in part.
+
+- **A separate helper instead of a resident picker.** The picker still exits after each use.
+  The helper is the same exe with `--background`, stopped before the Qt imports, so what stays
+  resident is a bare Python process instead of all of Qt. The cost is that each press pays a
+  normal cold start, the same as under whkd.
+- **`RegisterHotKey`, not a keyboard hook.** It only ever sees its own combination and reports
+  when another program already owns it.
+- **No tray icon.** The settings panel already turns the hotkey on and off, and an icon would
+  need Qt or hand-written shell code in the helper.
+- **Ticked by default in the installer, and visible there.** Upgrades use `--hotkey default`,
+  which keeps an earlier choice, including "off".
+- **One new registry value**, the per-user startup entry, so invariant 5 was widened.

@@ -36,9 +36,10 @@ in ARCHIVE.md and DECISIONS.md. Current distribution status lives in ROADMAP.md.
   winget submission is separate; Scoop is deferred. Dependency licenses and
   source locations are bundled by `packaging/collect_licenses.py`. Runbook:
   `packaging/RELEASING.md`.
-- Host integration (dev machine): whkd hotkey `alt + w` in `~/.config/whkdrc` (whkd reads
-  config at startup only — restart it after edits); komorebi kept away via the `Qt.Tool`
-  window flag, `~/applications.json` float rule as tested fallback.
+- **Hotkey**: built in (default Alt+W). `gladius --background` is a helper that registers it
+  and starts the picker as a separate process; it runs above the Qt imports in `gladius.py`
+  and must never load Qt. No outside hotkey program is needed. Tiling window managers are
+  kept away by the `Qt.Tool` window flag.
 
 ## Documentation system
 
@@ -64,7 +65,8 @@ free of Node tooling.
 4. **The wallpaper folder is read-only to Gladius.** Never write, move, or rename anything
    inside it.
 5. **Registry writes are limited** to the fit-mode keys under `HKCU\Control Panel\Desktop`
-   (`WallpaperStyle`, `TileWallpaper`).
+   (`WallpaperStyle`, `TileWallpaper`) and the helper's `Gladius` value under
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, present only while the hotkey is on.
 6. **"Done" means the live acceptance run passed** — the pre-release gate in ROADMAP.md,
    judged against the acceptance criteria and their results in DECISIONS.md, executed on
-   the real machine under running komorebi, not just unit-level checks.
+   the real machine, not just unit-level checks.

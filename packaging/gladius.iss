@@ -33,6 +33,7 @@ RestartApplications=no
 UsePreviousTasks=yes
 
 [Tasks]
+Name: "hotkey"; Description: "Open Gladius with &Alt+W (a small helper starts with Windows)"; GroupDescription: "Hotkey:"
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
@@ -47,4 +48,41 @@ Name: "{autodesktop}\Gladius"; Filename: "{app}\gladius.exe"; WorkingDir: "{app}
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\gladius.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\gladius.exe"; Flags: uninsdeletekey
 
 [Run]
+; "default" keeps a hotkey the user already chose, including "off".
+Filename: "{app}\gladius.exe"; Parameters: "--hotkey default"; Tasks: hotkey
+; Setup stopped the helper, so bring back one that was turned on inside Gladius.
+Filename: "{app}\gladius.exe"; Parameters: "--background"; Flags: nowait; Tasks: not hotkey
 Filename: "{app}\gladius.exe"; Description: "Launch Gladius"; Flags: nowait postinstall skipifsilent unchecked
+
+[Code]
+const
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+{ The helper keeps gladius.exe open, so it has to exit before files change. }
+procedure StopHelper;
+var
+  ResultCode: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\gladius.exe')) then
+    Exec(ExpandConstant('{app}\gladius.exe'), '--stop-background', '', SW_HIDE,
+      ewWaitUntilTerminated, ResultCode);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopHelper;
+  Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Command: String;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  StopHelper;
+  { Leave the entry alone if it belongs to a copy running from source. }
+  if RegQueryStringValue(HKEY_CURRENT_USER, RunKey, 'Gladius', Command) and
+     (Pos(Lowercase(ExpandConstant('{app}\gladius.exe')), Lowercase(Command)) > 0) then
+    RegDeleteValue(HKEY_CURRENT_USER, RunKey, 'Gladius');
+end;

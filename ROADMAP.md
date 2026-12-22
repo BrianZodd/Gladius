@@ -10,6 +10,28 @@
 
 ## Current focus
 
+*(2026-12-22 — built-in hotkey, implemented and not tested)*
+
+- Gladius no longer needs whkd: it registers its own hotkey (default Alt+W). Why it is built
+  this way is in DECISIONS.md, 2026-12-22.
+- Carry-over: branch `hotkey-without-whkd` holds this work until the Testing queue below
+  passes, then it merges into `main`. Expires 2026-12-29.
+- After the merge: a new release, once Brian approves it.
+
+### Testing queue
+
+- [ ] Unit suites pass (`test_gladius`, `test_packaging`), and the installer compiles.
+- [ ] From source: `--hotkey Alt+W` turns it on, Alt+W opens the picker **with keyboard focus**,
+      and Alt+W while it is open does nothing.
+- [ ] Settings panel: cycling the Hotkey row quickly ends with the hotkey shown working and one
+      helper running; a combination another program owns shows "(in use)" without clipping.
+- [ ] `off` stops the helper and removes the startup entry; the hotkey returns after sign-in
+      when it is on.
+- [ ] Packaged build: helper memory use, no Qt DLLs loaded in it, no console flash.
+- [ ] Installer: fresh install with the box ticked and unticked, silent install, upgrade over
+      1.0.0, upgrade while the helper runs, upgrade keeping "off"; uninstall while the helper
+      runs leaves no files or startup entry behind.
+
 *(2026-10-11 — first installer release)*
 
 - Published [v1.0.0](https://github.com/BrianZodd/Gladius/releases/tag/v1.0.0)

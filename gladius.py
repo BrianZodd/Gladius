@@ -20,12 +20,6 @@ from ctypes import wintypes
 from dataclasses import dataclass, asdict, fields
 from pathlib import Path
 
-from PySide6.QtCore import (QEasingCurve, QObject, QPointF, QRectF, QRunnable,
-                            QThreadPool, Qt, QVariantAnimation, Signal)
-from PySide6.QtGui import (QColor, QCursor, QGuiApplication, QImage, QKeyEvent,
-                           QPainter, QPen, QPixmap)
-from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
-
 def _app_dir(var: str, fallback: str) -> Path:
     """%APPDATA% / %LOCALAPPDATA%, with a fallback for environments that
     don't set them (services, stripped shells, portable setups)."""
@@ -43,6 +37,223 @@ DATA_DIR = _app_dir("LOCALAPPDATA", "Local") / "Gladius"
 THUMB_DIR = DATA_DIR / "thumbs"
 SET_DIR = DATA_DIR / "set"
 THUMB_HEIGHT = 500          # floor; thumb_height() scales up for bigger displays
+
+
+# --------------------------------------------------------------------------- #
+# Global hotkey helper (no Qt)
+# --------------------------------------------------------------------------- #
+#
+# `gladius --background` waits for the hotkey and starts the picker as its own
+# process, so the picker still exits after every use. This section sits above
+# the Qt imports because the helper runs all day and must never load Qt.
+
+DEFAULT_HOTKEY = "Alt+W"
+HOTKEY_OFF = "off"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE = "Gladius"
+HELPER_MUTEX = "GladiusHotkeyHelper"
+HELPER_STOP_EVENT = "GladiusHotkeyHelperStop"
+
+_MODIFIERS = {"ctrl": ("Ctrl", 0x2), "control": ("Ctrl", 0x2), "alt": ("Alt", 0x1),
+              "shift": ("Shift", 0x4), "win": ("Win", 0x8)}
+_MOD_NOREPEAT = 0x4000
+_WM_HOTKEY = 0x0312
+
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_user32 = ctypes.WinDLL("user32", use_last_error=True)
+for _fn, _res, _args in (
+        (_kernel32.CreateMutexW, wintypes.HANDLE,
+         [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]),
+        (_kernel32.OpenMutexW, wintypes.HANDLE,
+         [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]),
+        (_kernel32.CreateEventW, wintypes.HANDLE,
+         [wintypes.LPVOID, wintypes.BOOL, wintypes.BOOL, wintypes.LPCWSTR]),
+        (_kernel32.OpenEventW, wintypes.HANDLE,
+         [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]),
+        (_kernel32.SetEvent, wintypes.BOOL, [wintypes.HANDLE]),
+        (_kernel32.CloseHandle, wintypes.BOOL, [wintypes.HANDLE]),
+        (_user32.RegisterHotKey, wintypes.BOOL,
+         [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]),
+        (_user32.UnregisterHotKey, wintypes.BOOL, [wintypes.HWND, ctypes.c_int]),
+        (_user32.AllowSetForegroundWindow, wintypes.BOOL, [wintypes.DWORD]),
+        (_user32.MsgWaitForMultipleObjects, wintypes.DWORD,
+         [wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE), wintypes.BOOL,
+          wintypes.DWORD, wintypes.DWORD]),
+        (_user32.PeekMessageW, wintypes.BOOL,
+         [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT,
+          wintypes.UINT, wintypes.UINT])):
+    _fn.restype, _fn.argtypes = _res, _args
+
+
+def acquire_single_instance(name: str = "GladiusWallpaperPicker") -> bool:
+    """False when another process already holds this name. The handle is
+    intentionally leaked: the OS releases the mutex when this process exits."""
+    try:
+        _kernel32.CreateMutexW(None, False, name)
+        return ctypes.get_last_error() != 183     # ERROR_ALREADY_EXISTS
+    except Exception:
+        return True                               # can't tell → let it run
+
+
+def parse_hotkey(text) -> tuple[str, int, int] | None:
+    """'alt + w' -> ('Alt+W', modifiers, virtual key), or None if unusable.
+
+    Needs Ctrl, Alt or Win unless the key is F1-F24: a bare or Shift-only letter
+    would swallow ordinary typing in every app.
+    """
+    if not isinstance(text, str):
+        return None
+    *mods, key = [part.strip().lower() for part in text.split("+")]
+    if any(m not in _MODIFIERS for m in mods):
+        return None
+    flags = 0
+    for m in mods:
+        flags |= _MODIFIERS[m][1]
+    function_key = key[:1] == "f" and key[1:].isdecimal() and key[1:].isascii()
+    if len(key) == 1 and key.isascii() and key.isalnum():
+        vk = ord(key.upper())
+    elif function_key and 1 <= int(key[1:]) <= 24:
+        vk = 0x6F + int(key[1:])
+    elif key == "space":
+        vk = 0x20
+    else:
+        return None
+    if not function_key and not flags & (0x1 | 0x2 | 0x8):
+        return None
+    names = [n for n, bit in (("Ctrl", 0x2), ("Alt", 0x1), ("Shift", 0x4), ("Win", 0x8))
+             if flags & bit]
+    return "+".join([*names, key.capitalize()]), flags, vk
+
+
+def configured_hotkey() -> str | None:
+    """The hotkey straight from config.json, without Config (which needs Qt)."""
+    try:
+        raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return raw.get("hotkey") if isinstance(raw, dict) else None
+
+
+def launch_command(*args: str) -> list[str]:
+    """How to start this same copy of Gladius without a console window."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *args]
+    pythonw = Path(sys.executable).with_name("pythonw.exe")
+    interpreter = pythonw if pythonw.exists() else Path(sys.executable)
+    return [str(interpreter), str(Path(__file__).resolve()), *args]
+
+
+def _spawn(*args: str) -> subprocess.Popen:
+    # PyInstaller would otherwise treat a child running the same exe as part of
+    # this process rather than as a fresh launch.
+    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    return subprocess.Popen(launch_command(*args), env=env, cwd=Path.home(),
+                            creationflags=subprocess.DETACHED_PROCESS
+                                          | subprocess.CREATE_NEW_PROCESS_GROUP)
+
+
+def run_background() -> int:
+    """Wait for the hotkey until stop_helper() signals. One helper at a time."""
+    if not acquire_single_instance(HELPER_MUTEX):
+        return 0
+    # Created before the config is read, so a change made while starting up is
+    # either already in the file or arrives as a stop signal.
+    stop = wintypes.HANDLE(_kernel32.CreateEventW(None, False, False, HELPER_STOP_EVENT))
+    if not stop:
+        return 1
+    hotkey = parse_hotkey(configured_hotkey())
+    if hotkey is None:
+        return 0                                  # off or never set up
+    _, flags, vk = hotkey
+    if not _user32.RegisterHotKey(None, 1, flags | _MOD_NOREPEAT, vk):
+        return 1                                  # another program owns it
+    msg = wintypes.MSG()
+    while True:
+        woke = _user32.MsgWaitForMultipleObjects(
+            1, ctypes.byref(stop), False, 0xFFFFFFFF, 0x04FF)   # INFINITE, QS_ALLINPUT
+        if woke != 1:                             # 1 = messages; else stop or failure
+            break
+        while _user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):   # PM_REMOVE
+            if msg.message == _WM_HOTKEY:
+                # Windows gives foreground rights to whoever got the keypress;
+                # pass them on or the overlay can open without keyboard focus.
+                # ASFW_ANY: under a venv the picker's pid is not the one spawned.
+                _user32.AllowSetForegroundWindow(0xFFFFFFFF)
+                try:
+                    _spawn()
+                except OSError:
+                    pass
+    _user32.UnregisterHotKey(None, 1)
+    return 0
+
+
+def stop_helper(timeout: float = 3.0) -> bool:
+    """Stop a running helper and wait until it is gone. True if none is left."""
+    deadline = time.monotonic() + timeout
+    found = False
+    while True:
+        running = _kernel32.OpenMutexW(0x00100000, False, HELPER_MUTEX)   # SYNCHRONIZE
+        if not running:
+            if found:
+                time.sleep(0.3)                   # let the exiting process unlock its files
+            return True
+        _kernel32.CloseHandle(running)
+        found = True
+        event = _kernel32.OpenEventW(0x0002, False, HELPER_STOP_EVENT)    # EVENT_MODIFY_STATE
+        if event:
+            _kernel32.SetEvent(event)
+            _kernel32.CloseHandle(event)
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.02)
+
+
+def set_startup(enabled: bool) -> bool:
+    """Add or remove the per-user startup entry for the helper."""
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY,
+                                0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                winreg.SetValueEx(key, RUN_VALUE, 0, winreg.REG_SZ,
+                                  subprocess.list2cmdline(launch_command("--background")))
+            else:
+                try:
+                    winreg.DeleteValue(key, RUN_VALUE)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
+
+
+def apply_hotkey(choice: str | None) -> bool:
+    """Make the running helper and the startup entry match an already saved
+    choice. False when the hotkey is on but not usable right now."""
+    stopped = stop_helper()
+    hotkey = parse_hotkey(choice)
+    set_startup(hotkey is not None)
+    if hotkey is None:
+        return True
+    _, flags, vk = hotkey
+    if not stopped or not _user32.RegisterHotKey(None, 2, flags | _MOD_NOREPEAT, vk):
+        return False
+    _user32.UnregisterHotKey(None, 2)             # only a probe; the helper registers it
+    try:
+        _spawn("--background")
+    except OSError:
+        return False
+    return True
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--background"]:
+    sys.exit(run_background())
+
+
+from PySide6.QtCore import (QEasingCurve, QObject, QPointF, QRectF, QRunnable,
+                            QThreadPool, Qt, QVariantAnimation, Signal)
+from PySide6.QtGui import (QColor, QCursor, QGuiApplication, QImage, QKeyEvent,
+                           QPainter, QPen, QPixmap)
+from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
 
 
 # --------------------------------------------------------------------------- #
@@ -105,6 +316,7 @@ class Config:
     fit_mode: str = "fill"            # key of FIT_MODES
     cache_batch_size: int = 8
     on_select_command: str | None = None
+    hotkey: str | None = None         # e.g. "Alt+W"; "off"; None = never chosen
 
     @classmethod
     def load(cls) -> "Config":
@@ -148,6 +360,11 @@ class Config:
             self.border_color = d.border_color
         if not isinstance(self.on_select_command, str) or not self.on_select_command:
             self.on_select_command = None
+        if self.hotkey is False or str(self.hotkey).strip().lower() == HOTKEY_OFF:
+            self.hotkey = HOTKEY_OFF
+        else:
+            hotkey = parse_hotkey(self.hotkey)
+            self.hotkey = hotkey[0] if hotkey else None
 
     def save(self) -> None:
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -284,7 +501,7 @@ SPIF_UPDATEINIFILE_SENDCHANGE = 0x3
 
 
 def _apply_fit_mode(fit_mode: str) -> bool:
-    """The only registry write Gladius makes: the two fit-mode values.
+    """Write the two fit-mode values Windows reads alongside the wallpaper.
 
     A locked-down or policy-restricted registry costs the fit mode, not the
     wallpaper — the caller sets the image either way.
@@ -588,6 +805,7 @@ class Overlay(QWidget):
         self.setWindowTitle("gladius")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self._acrylic_on = False
+        self.hotkey_ok = True
 
         self.strip = StripView(files, cache, cfg, self)
         self.footer = QLabel(self)
@@ -645,6 +863,8 @@ class Overlay(QWidget):
         elif key == "number_of_pictures":
             self.strip.relayout()
         self.cfg.save()
+        if key == "hotkey":                              # the helper reads the saved file
+            self.hotkey_ok = apply_hotkey(self.cfg.hotkey)
         self.update()
         self.strip.update()
 
@@ -705,6 +925,8 @@ SETTINGS_ROWS = [
     ("border_color",       "Border color",   BORDER_PALETTE),
     ("fit_mode",           "Fit mode",       list(FIT_MODES.keys())),
     ("number_of_pictures", "Visible tiles",  list(range(3, 16))),
+    ("hotkey",             "Hotkey",         [HOTKEY_OFF, DEFAULT_HOTKEY, "Ctrl+Alt+W",
+                                              "Alt+Shift+W", "Win+F9"]),
 ]
 
 
@@ -759,7 +981,9 @@ class SettingsPane(QWidget):
         y = 20
         for r, (key, label, _values) in enumerate(SETTINGS_ROWS):
             val = getattr(self.overlay.cfg, key)
-            shown = {True: "on", False: "off"}.get(val, str(val))
+            shown = {True: "on", False: "off", None: "off"}.get(val, str(val))
+            if key == "hotkey" and not self.overlay.hotkey_ok:
+                shown += " (in use)"
             if r == self.row:
                 p.setBrush(QColor(255, 255, 255, 25))
                 p.drawRoundedRect(QRectF(10, y - 4, self.width() - 20, 36), 6, 6)
@@ -907,17 +1131,6 @@ def report(message: str, dialog: bool) -> None:
         pass
 
 
-def acquire_single_instance() -> bool:
-    """False when an overlay is already open. The handle is intentionally leaked:
-    the OS releases the mutex when this process exits."""
-    try:
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        kernel32.CreateMutexW(None, False, "GladiusWallpaperPicker")
-        return ctypes.get_last_error() != 183     # ERROR_ALREADY_EXISTS
-    except Exception:
-        return True                               # can't tell → let it run
-
-
 def pick_random(files: list[Path], avoid: str) -> Path | None:
     if not files:
         return None
@@ -976,6 +1189,30 @@ def _attach_parent_console() -> None:
         pass                                   # no console is a fine place to be
 
 
+def hotkey_command(text: str, cfg: Config) -> int:
+    """--hotkey: save the choice, then start or stop the helper to match."""
+    word = text.strip().lower()
+    if word == "default":
+        choice = cfg.hotkey or DEFAULT_HOTKEY     # keeps the user's own choice, "off" too
+    elif word == HOTKEY_OFF:
+        choice = HOTKEY_OFF
+    else:
+        hotkey = parse_hotkey(text)
+        if hotkey is None:
+            print(f"Not a usable hotkey: {text!r}. Try something like Alt+W, Ctrl+Alt+P "
+                  "or F9, or use 'off'.", file=sys.stderr)
+            return 2
+        choice = hotkey[0]
+    cfg.hotkey = choice
+    cfg.save()
+    if not apply_hotkey(choice):
+        print(f"Saved {choice}, but it could not be turned on. Another program is "
+              "probably using it.", file=sys.stderr)
+        return 1
+    print("Hotkey is off." if choice == HOTKEY_OFF else f"{choice} opens Gladius.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     _attach_parent_console()
     ap = argparse.ArgumentParser(prog="gladius",
@@ -987,8 +1224,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=f"gladius {__version__}")
     ap.add_argument("--check-updates", action="store_true",
                     help="check for a newer release now and exit")
+    ap.add_argument("--hotkey", metavar="KEYS",
+                    help="open Gladius with this hotkey from now on, e.g. Alt+W "
+                         "('off' to turn it off, 'default' for your saved choice or Alt+W)")
+    ap.add_argument("--background", action="store_true",
+                    help="wait for the hotkey; --hotkey starts this for you")
+    ap.add_argument("--stop-background", action="store_true",
+                    help=argparse.SUPPRESS)                    # used by the installer
     ap.add_argument("--windowed", action="store_true", help=argparse.SUPPRESS)  # debug
     args = ap.parse_args(argv)
+
+    if args.background:
+        return run_background()
+
+    if args.stop_background:
+        return 0 if stop_helper() else 1
 
     if args.config:
         print(CONFIG_PATH)
@@ -1008,6 +1258,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     cfg = Config.load()
+
+    if args.hotkey is not None:
+        return hotkey_command(args.hotkey, cfg)
 
     if args.random:
         _app = QGuiApplication([])                 # transcode path needs a Qt app

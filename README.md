@@ -17,8 +17,9 @@ Gladius is a keyboard-driven wallpaper picker for Windows that I built.
 
 You press a hotkey and a translucent overlay drops over everything, which is a horizontal strip
 of your wallpapers sheared into leaning parallelograms. You scroll it with vim keys, hit `Space`,
-and the wallpaper changes and the app is gone. There is no tray icon, no daemon and no window to
-manage, it only lives for a few seconds at a time.
+and the wallpaper changes and the app is gone. There is no tray icon and no window to manage, since
+the picker only lives for a few seconds at a time. The hotkey is built in, so you do not need a
+separate hotkey program, and all that stays running is a small helper that waits for the keypress.
 
 Gladius is a faithful Windows port of
 [hyprquickpaper](https://github.com/iamsurjog/hyprquickpaper) (Hyprland/Wayland). It has the same
@@ -55,7 +56,7 @@ A winget package (`BrianZodd.Gladius`) is planned but not published, so `winget 
 not find it today. Once it lands, Gladius will also show up in
 **[UniGetUI](https://www.marticliment.com/unigetui/)**.
 
-You can launch Gladius from Start, or set a keyboard shortcut in the shortcut's Properties.
+The setup wizard also offers to turn on the `Alt+W` hotkey, and you can launch Gladius from Start too.
 The installer does not add `gladius` to your `PATH`, so the commands in the CLI section
 below assume you run `gladius.exe` from its install folder or have added it yourself.
 By default it reads images from your Pictures\Wallpapers folder, and to use another
@@ -116,6 +117,7 @@ change the value, and `Esc` or `S` closes it. Every change applies to the overla
 |---|---|
 | `gladius` | open the picker overlay |
 | `gladius --random` | set a random wallpaper and exit — no window at all |
+| `gladius --hotkey Alt+W` | open Gladius with this hotkey from now on (`off` turns it off) |
 | `gladius --config` | print the path to your config file |
 | `gladius --version` | print the version |
 | `gladius --check-updates` | check for a newer release right now |
@@ -142,6 +144,7 @@ missing, unknown or unusable falls back to its default instead of stopping it fr
 | `shear` | `true` | lean the tiles into parallelograms, like the original |
 | `fit_mode` | `"fill"` | `fill`, `fit`, `span`, `stretch`, `center`, `tile` |
 | `cache_batch_size` | `8` | thumbnail worker threads |
+| `hotkey` | `null` | the global hotkey, like `"Alt+W"`, or `"off"`. Change it from the settings panel or with `--hotkey`, since editing it here only takes effect the next time you sign in |
 | `on_select_command` | `null` | run this instead of setting the wallpaper; `{path}` is replaced with the image path |
 
 `on_select_command` is the escape hatch for anyone who wants something else to handle the
@@ -157,19 +160,27 @@ Windows itself cannot set the last few, so Gladius quietly converts those to PNG
 
 ## Hotkey setup
 
-Gladius is a launcher, so you bind it to whatever hotkey daemon you already run.
-
-**[whkd](https://github.com/LGUG2Z/whkd)**, add this to `~/.config/whkdrc`:
+The hotkey is built in, and the setup wizard turns on `Alt+W` unless you untick it. To change it,
+open the settings panel (`S`) and pick another one on the **Hotkey** row, or set any combination
+you like from the command line:
 
 ```
-alt + w : & 'C:\path\to\gladius.exe'
+gladius --hotkey Ctrl+Alt+P
+gladius --hotkey off
 ```
 
-> whkd reads its config **only at startup**, so restart whkd after editing or the binding
-> will not exist.
+A hotkey is a letter, a number, `Space` or `F1` to `F24`, together with `Ctrl`, `Alt`, `Shift` or
+`Win`. Letters, numbers and `Space` need at least `Ctrl`, `Alt` or `Win`, since otherwise the hotkey
+would get in the way of normal typing. While Gladius holds a hotkey other programs do not receive
+it, and `Alt+W` is a menu shortcut in some of them, so pick another one if you miss it there.
 
-**Windows shortcut**, make a shortcut whose target is `C:\path\to\gladius.exe`, then set a
-shortcut key in its properties.
+This works through a small helper, `gladius --background`, which starts when you sign in to Windows
+and does nothing but wait for that keypress. It does not load the picker or touch the network, and
+turning the hotkey off stops it and removes it from startup. If the settings panel says
+**in use**, another program already has that combination, so pick a different one.
+
+If you already run a hotkey program such as [whkd](https://github.com/LGUG2Z/whkd) or AutoHotkey,
+you can turn the built-in one off and have that program run `gladius.exe` instead.
 
 **Wallpaper rotation at logon**, use Task Scheduler with the trigger *At log on* and the action
 `"C:\path\to\gladius.exe" --random`. `--random` never opens a window or a dialog, so it is
