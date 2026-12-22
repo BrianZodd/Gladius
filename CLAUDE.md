@@ -42,7 +42,7 @@ in ARCHIVE.md and DECISIONS.md. Current distribution status lives in ROADMAP.md.
 
 ## Documentation system
 
-This repo runs the Nova six-doc system (`nova-documentation` skill is the method): CLAUDE.md
+This repo runs a six-doc system: CLAUDE.md
 (this file, lean, always loaded) · ROADMAP.md (current focus + phases + pre-release gate) ·
 ARCHIVE.md + DECISIONS.md (section-scoped) · AGENTS.md · README.md (public landing page).
 Links are kept minimal in lieu of a `check-links` npm gate — this is a Python repo staying
