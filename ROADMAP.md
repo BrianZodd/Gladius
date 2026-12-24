@@ -1,10 +1,11 @@
 # Gladius — Roadmap
 
 ## Index
-- **Current focus** — session handoff: where we are, what's next
-- **Mission & phases** — the arc from plan to public release
-- **Active to-dos** — loose items not yet in a phase
-- **Pre-release gate** — what must be true before the repo goes public
+- [Current focus](#current-focus) — session handoff: where we are, what's next
+- [Mission & phases](#mission--phases) — the arc from plan to public release
+- [Active to-dos](#active-to-dos) — loose items not yet in a phase
+- [Pre-release gate](#pre-release-gate) — what must be true before the repo goes public
+- [Release-day sequence](#release-day-sequence)
 
 ---
 

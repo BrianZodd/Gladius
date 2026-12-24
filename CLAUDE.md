@@ -1,10 +1,10 @@
 # Gladius — Project Memory
 
 ## Index
-- **Pitch & status** — what Gladius is, where the project stands
-- **Stack & layout** — languages, deps, where things live
-- **Documentation system** — the six-doc instance for this repo
-- **Invariants** — the non-negotiables checked before any plan
+- [Pitch & status](#pitch--status) — what Gladius is, where the project stands
+- [Stack & layout](#stack--layout) — languages, deps, where things live
+- [Documentation system](#documentation-system) — the six-doc instance for this repo
+- [Invariants](#invariants) — the non-negotiables checked before any plan
 
 ---
 
@@ -48,6 +48,8 @@ This repo runs a six-doc system: CLAUDE.md
 ARCHIVE.md + DECISIONS.md (section-scoped) · AGENTS.md · README.md (public landing page).
 Links are kept minimal in lieu of a `check-links` npm gate — this is a Python repo staying
 free of Node tooling.
+
+**Clear finished work.** When a piece ships, clear it from "Current focus" in the same commit: status here, why in DECISIONS.md, detail in ARCHIVE.md.
 
 **Where v1's history lives**: design reference and build/measurement record → ARCHIVE.md
 (2026-08-20 sections); why each call was made → DECISIONS.md. Read the section, not the file.

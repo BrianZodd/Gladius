@@ -7,6 +7,8 @@ Medium-essence detail retired from CLAUDE.md — retired specs, exhaustive refer
 ## Index
 - 2026-08-20 — v1 design reference (distilled from SPEC.md before it self-destructed)
 - 2026-08-20 — v1 build record (distilled from BLUEPRINT.md + RESEARCH-notes.md)
+- [2026-08-20 — v1 design reference (distilled from SPEC.md before it self-destructed)](#2026-08-20--v1-design-reference-distilled-from-specmd-before-it-self-destructed)
+- [2026-08-20 — v1 build record (distilled from BLUEPRINT.md + RESEARCH-notes.md)](#2026-08-20--v1-build-record-distilled-from-blueprintmd--research-notesmd)
 
 ---
 

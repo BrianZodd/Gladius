@@ -12,6 +12,13 @@ The append-only ledger of *what changed and why* — project substance (product 
 - 2026-10-11 — Red, black, and white Selected Frame icon
 - 2026-10-11 — Windows setup installer and winget submission
 - 2026-12-22 — Built-in global hotkey, no whkd needed
+- [2026-08-20 — Founding design calls (forge session)](#2026-08-20--founding-design-calls-forge-session)
+- [2026-08-20 — v1 build session (spike verdicts, production hardening, live acceptance)](#2026-08-20--v1-build-session-spike-verdicts-production-hardening-live-acceptance)
+- [2026-08-20 — Scaffold retirement + release gated behind shakedown testing](#2026-08-20--scaffold-retirement--release-gated-behind-shakedown-testing)
+- [2026-08-20 — Distribution: packaged exe, winget + Scoop, non-blocking update check](#2026-08-20--distribution-packaged-exe-winget--scoop-non-blocking-update-check)
+- [2026-10-11 — Red, black, and white Selected Frame icon](#2026-10-11--red-black-and-white-selected-frame-icon)
+- [2026-10-11 — Windows setup installer and winget submission](#2026-10-11--windows-setup-installer-and-winget-submission)
+- [2026-12-22 — Built-in global hotkey, no whkd needed](#2026-12-22--built-in-global-hotkey-no-whkd-needed)
 
 ---
 
