@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Gladius.Core;
 using Gladius.Core.Models;
 using Gladius.Core.Services;
+using Gladius.Interop;
 using Gladius.Services;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -91,6 +92,7 @@ public sealed partial class SettingsWindow : Window
     private readonly DiagnosticLogService _log;
     private readonly Action _openGallery;
 
+    private List<OptionItem<string>> _monitorOptions = [];
     private ReleaseInfo? _latestRelease;
     private bool _loading = true;
 
@@ -138,6 +140,11 @@ public sealed partial class SettingsWindow : Window
         RotationModeCombo.ItemsSource = RotationOptions;
         FitModeCombo.ItemsSource = FitOptions;
         ThemeCombo.ItemsSource = ThemeOptions;
+
+        _monitorOptions = [new("all", "All Monitors")];
+        foreach (MonitorTarget m in DesktopWallpaperCom.GetMonitors())
+            _monitorOptions.Add(new(m.Index.ToString(), m.Label));
+        MonitorCombo.ItemsSource = _monitorOptions;
     }
 
     private void LoadFromConfig()
@@ -146,6 +153,8 @@ public sealed partial class SettingsWindow : Window
 
         UpdateLibrarySummary();
         RecursiveToggle.IsOn = cfg.Recursive;
+        MonitorCombo.SelectedItem = _monitorOptions.FirstOrDefault(o =>
+            string.Equals(o.Value, cfg.TargetMonitor, StringComparison.OrdinalIgnoreCase)) ?? _monitorOptions[0];
         OnSelectCommandBox.Text = cfg.OnSelectCommand ?? string.Empty;
 
         LayoutCombo.SelectedItem = LayoutOptions.FirstOrDefault(o => o.Value == cfg.GalleryLayout) ?? LayoutOptions[0];
@@ -201,6 +210,7 @@ public sealed partial class SettingsWindow : Window
 
         GladiusConfig cfg = _config.Current;
         cfg.Recursive = RecursiveToggle.IsOn;
+        if (MonitorCombo.SelectedItem is OptionItem<string> monOpt) cfg.TargetMonitor = monOpt.Value;
         cfg.OnSelectCommand = string.IsNullOrWhiteSpace(OnSelectCommandBox.Text) ? null : OnSelectCommandBox.Text.Trim();
 
         if (LayoutCombo.SelectedItem is OptionItem<GalleryLayout> layout) cfg.GalleryLayout = layout.Value;

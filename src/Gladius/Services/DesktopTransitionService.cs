@@ -34,7 +34,8 @@ internal sealed class DesktopTransitionService
         string newWallpaperPath,
         TransitionEffect effect,
         TimeSpan duration,
-        Func<Task<bool>> applyWallpaperUnderneath)
+        Func<Task<bool>> applyWallpaperUnderneath,
+        Win32.RECT? singleMonitorBounds = null)
     {
         nint workerW = Win32.FindOrSpawnDesktopWorkerW();
         if (workerW == nint.Zero)
@@ -43,7 +44,9 @@ internal sealed class DesktopTransitionService
             return false;
         }
 
-        List<Win32.RECT> monitors = Win32.GetAllMonitorBounds();
+        List<Win32.RECT> monitors = singleMonitorBounds is { } b
+            ? [b]
+            : Win32.GetAllMonitorBounds();
         if (monitors.Count == 0)
             return false;
 

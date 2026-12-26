@@ -38,7 +38,11 @@ internal sealed class WallpaperService : IDisposable
         _config.ConfigChanged += _ => RescheduleRotation();
     }
 
-    public string? GetCurrentWallpaper() => DesktopWallpaperCom.GetCurrentWallpaper();
+    public string? GetCurrentWallpaper()
+    {
+        MonitorTarget? target = DesktopWallpaperCom.ResolveTargetMonitor(_config.Current.TargetMonitor);
+        return DesktopWallpaperCom.GetCurrentWallpaper(target?.DeviceId);
+    }
 
     public void SetRotationPaused(bool paused)
     {
@@ -83,7 +87,9 @@ internal sealed class WallpaperService : IDisposable
             if (!string.IsNullOrWhiteSpace(cfg.OnSelectCommand))
                 return RunCustomSelectCommand(cfg.OnSelectCommand, newWallpaperPath);
 
-            string? previousPath = GetCurrentWallpaper();
+            MonitorTarget? targetMonitor = DesktopWallpaperCom.ResolveTargetMonitor(cfg.TargetMonitor);
+            string? monitorId = targetMonitor?.DeviceId;
+            string? previousPath = DesktopWallpaperCom.GetCurrentWallpaper(monitorId);
             TransitionEffect effect = useNativeFadeOnly ? TransitionEffect.NativeFade : cfg.TransitionEffect;
 
             bool shouldAnimate = effect is not (TransitionEffect.None or TransitionEffect.NativeFade)
@@ -100,7 +106,8 @@ internal sealed class WallpaperService : IDisposable
                     newWallpaperPath,
                     effect,
                     TimeSpan.FromSeconds(cfg.TransitionDurationSeconds),
-                    () => Task.FromResult(DesktopWallpaperCom.SetPreparedWallpaper(preparedPath, cfg.FitMode, instantNoFade: false))).ConfigureAwait(false);
+                    () => Task.FromResult(DesktopWallpaperCom.SetPreparedWallpaper(preparedPath, cfg.FitMode, instantNoFade: false, monitorDeviceId: monitorId)),
+                    targetMonitor?.Bounds).ConfigureAwait(false);
 
                 _log.Info("Wallpaper", "apply_animated", $"Applied {Path.GetFileName(newWallpaperPath)} with {effect}.", applied ? "ok" : "fallback");
                 if (applied)
@@ -110,7 +117,8 @@ internal sealed class WallpaperService : IDisposable
             bool ok = await DesktopWallpaperCom.SetWallpaperAsync(
                 newWallpaperPath,
                 cfg.FitMode,
-                instantNoFade: effect == TransitionEffect.None).ConfigureAwait(false);
+                instantNoFade: effect == TransitionEffect.None,
+                monitorDeviceId: monitorId).ConfigureAwait(false);
             _log.Info("Wallpaper", "apply_direct", $"Applied {Path.GetFileName(newWallpaperPath)}.", ok ? "ok" : "failed");
             return ok;
         }

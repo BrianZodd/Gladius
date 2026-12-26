@@ -103,6 +103,9 @@ public sealed class GladiusConfig
     [JsonPropertyName("on_select_command")]
     public string? OnSelectCommand { get; set; }
 
+    [JsonPropertyName("target_monitor")]
+    public string TargetMonitor { get; set; } = "all";
+
     // Gallery appearance & layouts
     [JsonPropertyName("gallery_layout")]
     public GalleryLayout GalleryLayout { get; set; } = GalleryLayout.ShearedStrip;

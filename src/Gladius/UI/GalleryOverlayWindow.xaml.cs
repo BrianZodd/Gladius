@@ -80,6 +80,7 @@ public sealed partial class GalleryOverlayWindow : Window
     }
 
     private IReadOnlyList<WallpaperItem> _items = [];
+    private List<MonitorTarget> _monitors = [];
     private GalleryLayout _activeLayout = GalleryLayout.ShearedStrip;
     private int _selectedIndex;
     private float _scrollX;
@@ -158,6 +159,7 @@ public sealed partial class GalleryOverlayWindow : Window
             return false;
 
         ApplyBackdrop();
+        _monitors = DesktopWallpaperCom.GetMonitors();
         _activeLayout = _layoutEngine.ResolveLayout(cfg);
         _selectedIndex = LibraryService.FindActiveWallpaperIndex(_items, _wallpaper.GetCurrentWallpaper());
 
@@ -646,6 +648,11 @@ public sealed partial class GalleryOverlayWindow : Window
                 e.Handled = true;
                 break;
 
+            case VirtualKey.M:
+                CycleTargetMonitor(shift ? -1 : 1);
+                e.Handled = true;
+                break;
+
             case VirtualKey.R:
                 ReloadLibrary();
                 e.Handled = true;
@@ -807,6 +814,25 @@ public sealed partial class GalleryOverlayWindow : Window
         UpdateFooter();
     }
 
+    private void CycleTargetMonitor(int delta)
+    {
+        if (_monitors.Count < 2)
+            return;
+
+        // Options: "all", "0", "1", ...
+        List<string> choices = ["all"];
+        for (int i = 0; i < _monitors.Count; i++)
+            choices.Add(i.ToString());
+
+        int cur = choices.FindIndex(c => string.Equals(c, _config.Current.TargetMonitor, StringComparison.OrdinalIgnoreCase));
+        if (cur < 0) cur = 0;
+        int next = ((cur + delta) % choices.Count + choices.Count) % choices.Count;
+
+        _config.Current.TargetMonitor = choices[next];
+        _config.Save();
+        UpdateFooter();
+    }
+
     private void ReloadLibrary()
     {
         GladiusConfig cfg = _config.Current;
@@ -863,6 +889,15 @@ public sealed partial class GalleryOverlayWindow : Window
             TransitionEffect.None => "NO TRANSITION",
             _ => _config.Current.TransitionEffect.ToString().ToUpperInvariant()
         };
+
+        bool multiMonitor = _monitors.Count > 1;
+        MonitorPillBorder.Visibility = multiMonitor ? Visibility.Visible : Visibility.Collapsed;
+        MonitorHintItem.Visibility = multiMonitor ? Visibility.Visible : Visibility.Collapsed;
+        if (multiMonitor)
+        {
+            MonitorTarget? target = DesktopWallpaperCom.ResolveTargetMonitor(_config.Current.TargetMonitor);
+            MonitorPillText.Text = target is null ? "ALL MONITORS" : $"MONITOR {target.Index + 1}";
+        }
     }
 
     private static Color ParseColor(string hex, Color fallback)

@@ -11,14 +11,18 @@
 
 ## Current focus
 
-*(2026-12-26 — Gladius v2 native C# / WinUI 3 / Win2D rewrite, implemented and not yet built or tested)*
+*(2026-12-26 — Gladius v2 live on Hammer; transition handoff polish parked for next session)*
 
-- Implemented full Gladius v2 in `src/Gladius.Core`, `src/Gladius`, and `tests/Gladius.Tests`,
-  plus the new Envoy-inspired multi-size icon in `packaging/gladius.ico` and updated
-  `packaging/gladius.iss` (see DECISIONS.md, 2026-12-26).
-- Legacy `gladius.py` remains in the tree until v2 passes live acceptance on Hammer.
-- Next: install `.NET 10 SDK` (`winget install Microsoft.DotNet.SDK.10`) and run the Testing
-  queue below once Brian opens testing for v2.
+- Gladius v2 (C# / .NET 10 + WinUI 3 + Win2D) is built, unit-tested (25/25 passing), installed
+  via Inno Setup 6 (`Gladius-2.0.0-Setup.exe`), and running live on Hammer with the new
+  Envoy-inspired icon, Fluent Settings (responsive + rewritten to `WritingStyle.md`), Welcome
+  folder picker, system tray, in-app GitHub auto-updater, 5 GPU-blurred backdrops, 5 centered
+  animated layouts, looping, `T` transition switcher, `M` / Settings per-monitor target selector,
+  and global rotation hotkeys (`Ctrl+Alt+R` / `Ctrl+Alt+Shift+R`).
+- **Exact next step**: Fix the Windows 11 24H2+ `WorkerW` desktop transition visual glitch in
+  `src/Gladius/Services/DesktopTransitionService.cs` (currently shows a brief flash at start and
+  a partial Windows fade after the transition finishes). Once transitions are seamless, retire
+  legacy `gladius.py`, cut tag `v2.0.0`, and verify `.github/workflows/release.yml`.
 
 ### Testing queue
 

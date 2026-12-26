@@ -46,14 +46,51 @@ internal interface IDesktopWallpaper
 [Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")]
 internal class DesktopWallpaperClass;
 
+internal sealed record MonitorTarget(int Index, string DeviceId, string Label, Win32.RECT Bounds);
+
 internal static class DesktopWallpaperCom
 {
-    public static string? GetCurrentWallpaper()
+    public static List<MonitorTarget> GetMonitors()
+    {
+        List<MonitorTarget> list = [];
+        try
+        {
+            IDesktopWallpaper com = (IDesktopWallpaper)new DesktopWallpaperClass();
+            uint count = com.GetMonitorDevicePathCount();
+            for (uint i = 0; i < count; i++)
+            {
+                string id = com.GetMonitorDevicePathAt(i);
+                if (string.IsNullOrWhiteSpace(id))
+                    continue;
+                com.GetMonitorRECT(id, out Win32.RECT rect);
+                list.Add(new MonitorTarget((int)i, id, $"Monitor {i + 1} ({rect.Width}x{rect.Height})", rect));
+            }
+        }
+        catch
+        {
+            // Fallback when IDesktopWallpaper enumeration is unavailable.
+        }
+        return list;
+    }
+
+    public static MonitorTarget? ResolveTargetMonitor(string? setting)
+    {
+        if (string.IsNullOrWhiteSpace(setting) || string.Equals(setting, "all", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        List<MonitorTarget> monitors = GetMonitors();
+        if (int.TryParse(setting, out int idx) && idx >= 0 && idx < monitors.Count)
+            return monitors[idx];
+
+        return monitors.FirstOrDefault(m => string.Equals(m.DeviceId, setting, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static string? GetCurrentWallpaper(string? monitorDeviceId = null)
     {
         try
         {
             IDesktopWallpaper com = (IDesktopWallpaper)new DesktopWallpaperClass();
-            string path = com.GetWallpaper(null);
+            string path = com.GetWallpaper(monitorDeviceId);
             if (!string.IsNullOrWhiteSpace(path))
                 return path;
         }
@@ -72,17 +109,17 @@ internal static class DesktopWallpaperCom
         return null;
     }
 
-    public static async Task<bool> SetWallpaperAsync(string imagePath, WallpaperFitMode fitMode, bool instantNoFade = false)
+    public static async Task<bool> SetWallpaperAsync(string imagePath, WallpaperFitMode fitMode, bool instantNoFade = false, string? monitorDeviceId = null)
     {
         string targetPath = await PrepareSettablePathAsync(imagePath).ConfigureAwait(false);
-        return SetPreparedWallpaper(targetPath, fitMode, instantNoFade);
+        return SetPreparedWallpaper(targetPath, fitMode, instantNoFade, monitorDeviceId);
     }
 
-    public static bool SetPreparedWallpaper(string preparedPath, WallpaperFitMode fitMode, bool instantNoFade)
+    public static bool SetPreparedWallpaper(string preparedPath, WallpaperFitMode fitMode, bool instantNoFade, string? monitorDeviceId = null)
     {
-        if (instantNoFade)
+        // Per-monitor wallpaper requires IDesktopWallpaper COM (SystemParametersInfoW only sets all monitors).
+        if (instantNoFade && string.IsNullOrWhiteSpace(monitorDeviceId))
         {
-            // SystemParametersInfoW swaps the desktop instantly without triggering Explorer's ~750ms fade.
             ApplyFitRegistryFallback(fitMode);
             if (Win32.SystemParametersInfoW(
                 Win32.SPI_SETDESKWALLPAPER,
@@ -98,7 +135,7 @@ internal static class DesktopWallpaperCom
         {
             IDesktopWallpaper com = (IDesktopWallpaper)new DesktopWallpaperClass();
             com.SetPosition(MapPosition(fitMode));
-            com.SetWallpaper(null, preparedPath);
+            com.SetWallpaper(monitorDeviceId, preparedPath);
             return true;
         }
         catch

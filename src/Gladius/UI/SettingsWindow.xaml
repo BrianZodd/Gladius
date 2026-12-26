@@ -88,6 +88,12 @@
                             <ToggleSwitch x:Name="RecursiveToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
+                        <controls:SettingsCard Header="Target monitor"
+                                               Description="Choose whether wallpapers apply to all displays or one specific monitor. You can also press M in the gallery.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="MonitorCombo" Width="210" DisplayMemberPath="Label" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
                         <controls:SettingsCard Header="Custom command (optional)"
                                                Description="Run your own command instead of setting the Windows wallpaper. Use {path} for the selected image.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE756;" /></controls:SettingsCard.HeaderIcon>
