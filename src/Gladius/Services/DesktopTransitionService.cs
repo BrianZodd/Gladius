@@ -5,6 +5,7 @@ using Gladius.Core.Services;
 using Gladius.Interop;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
@@ -56,7 +57,7 @@ internal sealed class DesktopTransitionService
             {
                 foreach (Win32.RECT mon in monitors)
                 {
-                    TransitionLayerWindow win = new(mon, workerW, effect, duration);
+                    TransitionLayerWindow win = new(mon, workerW, effect, duration, _log);
                     if (await win.PrepareAsync(oldWallpaperPath, newWallpaperPath))
                         windows.Add(win);
                     else
@@ -78,7 +79,7 @@ internal sealed class DesktopTransitionService
                 bool applied = await applyTask;
 
                 // Brief hold ensures Windows finishes painting the desktop underneath with zero flash.
-                await Task.Delay(80);
+                await Task.Delay(120);
 
                 foreach (TransitionLayerWindow win in windows)
                     win.SafeClose();
@@ -103,8 +104,10 @@ internal sealed class DesktopTransitionService
         private readonly nint _workerW;
         private readonly TransitionEffect _effect;
         private readonly double _durationSec;
+        private readonly DiagnosticLogService _log;
         private readonly CanvasAnimatedControl _canvas;
         private readonly Stopwatch _clock = new();
+        private readonly TaskCompletionSource _deviceReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private nint _hwnd;
@@ -113,19 +116,20 @@ internal sealed class DesktopTransitionService
         private float _progress;
         private bool _started;
 
-        public TransitionLayerWindow(Win32.RECT bounds, nint workerW, TransitionEffect effect, TimeSpan duration)
+        public TransitionLayerWindow(Win32.RECT bounds, nint workerW, TransitionEffect effect, TimeSpan duration, DiagnosticLogService log)
         {
             _bounds = bounds;
             _workerW = workerW;
             _effect = effect;
             _durationSec = Math.Clamp(duration.TotalSeconds, 0.2, 3.0);
+            _log = log;
 
             _canvas = new CanvasAnimatedControl
             {
                 ClearColor = Colors.Black,
-                Paused = true,
-                TargetElapsedTime = TimeSpan.FromMilliseconds(16.67)
+                Paused = true
             };
+            _canvas.CreateResources += OnCreateResources;
             _canvas.Update += OnUpdate;
             _canvas.Draw += OnDraw;
             Content = _canvas;
@@ -136,48 +140,66 @@ internal sealed class DesktopTransitionService
             if (appWin.Presenter is OverlappedPresenter p)
                 p.SetBorderAndTitleBar(false, false);
 
-            // Cloak before attaching to WorkerW so no unprotected window ever flashes on screen.
+            // Cloak before activating so Win2D initializes its GPU device invisibly without flashing.
             Win32.SetCloaked(_hwnd, true);
             Win32.SetToolWindow(_hwnd);
+            appWin.MoveAndResize(new RectInt32(_bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height));
+        }
 
-            // Convert style to WS_CHILD and compute coordinates relative to WorkerW's origin.
-            long style = Win32.GetWindowLongPtr(_hwnd, Win32.GWL_STYLE).ToInt64();
-            style = (style & ~(long)(Win32.WS_POPUP | Win32.WS_CAPTION | Win32.WS_THICKFRAME)) | Win32.WS_CHILD;
-            Win32.SetWindowLongPtr(_hwnd, Win32.GWL_STYLE, new nint(style));
-            Win32.SetParent(_hwnd, _workerW);
-
-            int relX = _bounds.Left;
-            int relY = _bounds.Top;
-            if (Win32.GetWindowRect(_workerW, out Win32.RECT parentRect))
-            {
-                relX = _bounds.Left - parentRect.Left;
-                relY = _bounds.Top - parentRect.Top;
-            }
-            Win32.SetWindowPos(_hwnd, nint.Zero, relX, relY, _bounds.Width, _bounds.Height,
-                Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_SHOWWINDOW);
+        private void OnCreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+        {
+            _deviceReady.TrySetResult();
         }
 
         public async Task<bool> PrepareAsync(string oldPath, string newPath)
         {
             try
             {
+                // Activate while cloaked so WinUI 3 initializes the CanvasAnimatedControl D3D device.
+                Activate();
+
+                Task timeout = Task.Delay(2500);
+                if (await Task.WhenAny(_deviceReady.Task, timeout) != _deviceReady.Task)
+                {
+                    _log.Warn("Transitions", "device_timeout", "Timed out waiting for Win2D CanvasDevice.");
+                    return false;
+                }
+
                 _oldBmp = await CanvasBitmap.LoadAsync(_canvas, oldPath);
                 _newBmp = await CanvasBitmap.LoadAsync(_canvas, newPath);
+
+                // Attach behind desktop icons as a child of WorkerW using WorkerW-relative coordinates.
+                long style = Win32.GetWindowLongPtr(_hwnd, Win32.GWL_STYLE).ToInt64();
+                style = (style & ~(long)(Win32.WS_POPUP | Win32.WS_CAPTION | Win32.WS_THICKFRAME)) | Win32.WS_CHILD;
+                Win32.SetWindowLongPtr(_hwnd, Win32.GWL_STYLE, new nint(style));
+                Win32.SetParent(_hwnd, _workerW);
+
+                int relX = _bounds.Left;
+                int relY = _bounds.Top;
+                if (Win32.GetWindowRect(_workerW, out Win32.RECT parentRect))
+                {
+                    relX = _bounds.Left - parentRect.Left;
+                    relY = _bounds.Top - parentRect.Top;
+                }
+
+                Win32.SetWindowPos(_hwnd, nint.Zero, relX, relY, _bounds.Width, _bounds.Height,
+                    Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_SHOWWINDOW);
+
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                _log.Error("Transitions", "prepare_failed", ex.Message, "fallback");
                 return false;
             }
         }
 
         public void RevealAndStart()
         {
-            Activate();
-            Win32.SetCloaked(_hwnd, false);
             _started = true;
             _clock.Restart();
             _canvas.Paused = false;
+            Win32.SetCloaked(_hwnd, false);
         }
 
         public Task WaitForCompletionAsync() => _completed.Task;
@@ -200,7 +222,6 @@ internal sealed class DesktopTransitionService
                 return;
 
             float t = (float)Math.Clamp(_clock.Elapsed.TotalSeconds / _durationSec, 0.0, 1.0);
-            // Smooth cubic ease-in-out
             _progress = t < 0.5f ? 4f * t * t * t : 1f - MathF.Pow(-2f * t + 2f, 3f) / 2f;
 
             if (t >= 1.0f)
