@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
@@ -70,4 +72,86 @@ internal sealed class TransparentTintBackdrop : SystemBackdrop
     private static extern int CreateDispatcherQueueController(
         DispatcherQueueOptions options,
         [MarshalAs(UnmanagedType.IUnknown)] ref object? dispatcherQueueController);
+}
+
+/// <summary>
+/// Always-active Windows 11 Desktop Acrylic blur backdrop.
+/// Keeps IsInputActive=true so WS_EX_TOOLWINDOW overlays never degrade to a flat opaque panel.
+/// </summary>
+internal sealed class ActiveAcrylicBackdrop : SystemBackdrop
+{
+    private DesktopAcrylicController? _controller;
+    private SystemBackdropConfiguration? _config;
+
+    protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
+    {
+        base.OnTargetConnected(connectedTarget, xamlRoot);
+        if (!DesktopAcrylicController.IsSupported())
+            return;
+
+        _config = new SystemBackdropConfiguration
+        {
+            IsInputActive = true,
+            Theme = SystemBackdropTheme.Dark
+        };
+
+        _controller = new DesktopAcrylicController
+        {
+            Kind = DesktopAcrylicKind.Thin,
+            TintColor = Color.FromArgb(255, 16, 16, 20),
+            TintOpacity = 0.24f,
+            LuminosityOpacity = 0.68f,
+            FallbackColor = Color.FromArgb(215, 14, 14, 18)
+        };
+        _controller.AddSystemBackdropTarget(connectedTarget);
+        _controller.SetSystemBackdropConfiguration(_config);
+    }
+
+    protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
+    {
+        base.OnTargetDisconnected(disconnectedTarget);
+        _controller?.Dispose();
+        _controller = null;
+        _config = null;
+    }
+}
+
+/// <summary>
+/// Always-active Windows 11 Mica / Mica Alt backdrop for WS_EX_TOOLWINDOW overlays.
+/// </summary>
+internal sealed class ActiveMicaBackdrop : SystemBackdrop
+{
+    private readonly MicaKind _kind;
+    private MicaController? _controller;
+    private SystemBackdropConfiguration? _config;
+
+    public ActiveMicaBackdrop(MicaKind kind)
+    {
+        _kind = kind;
+    }
+
+    protected override void OnTargetConnected(ICompositionSupportsSystemBackdrop connectedTarget, XamlRoot xamlRoot)
+    {
+        base.OnTargetConnected(connectedTarget, xamlRoot);
+        if (!MicaController.IsSupported())
+            return;
+
+        _config = new SystemBackdropConfiguration
+        {
+            IsInputActive = true,
+            Theme = SystemBackdropTheme.Dark
+        };
+
+        _controller = new MicaController { Kind = _kind };
+        _controller.AddSystemBackdropTarget(connectedTarget);
+        _controller.SetSystemBackdropConfiguration(_config);
+    }
+
+    protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)
+    {
+        base.OnTargetDisconnected(disconnectedTarget);
+        _controller?.Dispose();
+        _controller = null;
+        _config = null;
+    }
 }

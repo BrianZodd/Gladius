@@ -67,6 +67,8 @@ public sealed partial class GalleryOverlayWindow : Window
     private float _dragStartScrollX;
     private float _dragStartScrollY;
     private bool _isPresented;
+    private bool _isDismissing;
+    private float _visibilityProgress;
     private CancellationTokenSource? _thumbCts;
 
     private nint _hwnd;
@@ -95,6 +97,7 @@ public sealed partial class GalleryOverlayWindow : Window
         _openSettingsRequested = openSettingsRequested;
 
         ConfigureOverlayWindow();
+        _config.ConfigChanged += _ => DispatcherQueue.TryEnqueue(ApplyBackdrop);
         Closed += (_, _) => ReleaseBitmaps();
     }
 
@@ -153,6 +156,9 @@ public sealed partial class GalleryOverlayWindow : Window
         StartThumbnailStream();
 
         _isPresented = true;
+        _isDismissing = false;
+        _visibilityProgress = 0.01f;
+        FooterPanel.Opacity = 0.0;
         GalleryCanvas.Paused = false;
         _log.Info("Gallery", "open", $"Opened {_activeLayout} with {_items.Count} wallpapers.", "ok");
         return true;
@@ -160,10 +166,17 @@ public sealed partial class GalleryOverlayWindow : Window
 
     public void Dismiss()
     {
-        if (!_isPresented)
+        if (!_isPresented || _isDismissing)
             return;
 
+        _isDismissing = true;
+    }
+
+    private void CompleteDismissOnUiThread()
+    {
         _isPresented = false;
+        _isDismissing = false;
+        _visibilityProgress = 0f;
         GalleryCanvas.Paused = true;
         _thumbCts?.Cancel();
         _appWindow?.Hide();
@@ -178,12 +191,12 @@ public sealed partial class GalleryOverlayWindow : Window
         byte dimAlpha = (byte)Math.Clamp((int)(cfg.DimOpacity * 255), 0, 255);
         SystemBackdrop = cfg.Backdrop switch
         {
-            OverlayBackdrop.Acrylic => new DesktopAcrylicBackdrop(),
-            OverlayBackdrop.Mica => new MicaBackdrop { Kind = MicaKind.Base },
-            OverlayBackdrop.MicaAlt => new MicaBackdrop { Kind = MicaKind.BaseAlt },
+            OverlayBackdrop.Acrylic => new ActiveAcrylicBackdrop(),
+            OverlayBackdrop.Mica => new ActiveMicaBackdrop(MicaKind.Base),
+            OverlayBackdrop.MicaAlt => new ActiveMicaBackdrop(MicaKind.BaseAlt),
             OverlayBackdrop.Dim => new TransparentTintBackdrop(Color.FromArgb(dimAlpha, 0, 0, 0)),
             OverlayBackdrop.None => new TransparentTintBackdrop(Color.FromArgb(0, 0, 0, 0)),
-            _ => new DesktopAcrylicBackdrop()
+            _ => new ActiveAcrylicBackdrop()
         };
     }
 
@@ -265,6 +278,27 @@ public sealed partial class GalleryOverlayWindow : Window
             return;
 
         float dt = Math.Clamp((float)args.Timing.ElapsedTime.TotalSeconds, 0.001f, 0.05f);
+
+        // Smooth overlay fade-in (~180ms) and fade-out (~130ms) so it never pops in or out abruptly.
+        if (_isDismissing)
+        {
+            _visibilityProgress = Math.Max(0f, _visibilityProgress - dt / 0.13f);
+            float eased = _visibilityProgress * _visibilityProgress;
+            DispatcherQueue.TryEnqueue(() => FooterPanel.Opacity = eased);
+            if (_visibilityProgress <= 0.001f)
+            {
+                DispatcherQueue.TryEnqueue(CompleteDismissOnUiThread);
+                return;
+            }
+        }
+        else if (_visibilityProgress < 1f)
+        {
+            _visibilityProgress = Math.Min(1f, _visibilityProgress + dt / 0.18f);
+            float inv = 1f - _visibilityProgress;
+            float eased = 1f - inv * inv * inv;
+            DispatcherQueue.TryEnqueue(() => FooterPanel.Opacity = eased);
+        }
+
         float scrollLerp = 1f - MathF.Exp(-14f * dt);
         _scrollX += (_targetScrollX - _scrollX) * scrollLerp;
         _scrollY += (_targetScrollY - _scrollY) * scrollLerp;
@@ -328,6 +362,12 @@ public sealed partial class GalleryOverlayWindow : Window
 
         Color accent = ParseColor(cfg.BorderColor, Color.FromArgb(255, 205, 0, 0));
 
+        float invVis = 1f - _visibilityProgress;
+        float visEase = _isDismissing
+            ? _visibilityProgress * _visibilityProgress
+            : 1f - invVis * invVis * invVis;
+        float entryScale = 0.93f + 0.07f * visEase;
+
         foreach (LayoutCardFrame target in frame.Cards)
         {
             LayoutCardFrame renderCard = target;
@@ -337,15 +377,15 @@ public sealed partial class GalleryOverlayWindow : Window
                 renderCard = target with
                 {
                     CenterX = s.CenterX,
-                    CenterY = s.CenterY,
+                    CenterY = s.CenterY + (1f - visEase) * 18f,
                     Width = s.Width,
                     Height = s.Height,
-                    Scale = s.Scale,
+                    Scale = s.Scale * entryScale,
                     RotationDegrees = s.RotationDegrees,
                     ShearX = s.ShearX,
-                    Opacity = s.Opacity
+                    Opacity = s.Opacity * visEase
                 };
-                glow = s.SelectionGlow;
+                glow = s.SelectionGlow * visEase;
             }
             DrawCard(ds, renderCard, _items[target.Index], accent, glow, cfg);
         }
