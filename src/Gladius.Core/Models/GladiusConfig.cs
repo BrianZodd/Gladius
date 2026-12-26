@@ -59,7 +59,10 @@ public enum WallpaperFitMode
 public enum OverlayBackdrop
 {
     Acrylic,
-    Dim
+    Mica,
+    MicaAlt,
+    Dim,
+    None
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -122,6 +125,9 @@ public sealed class GladiusConfig
     [JsonPropertyName("show_hints")]
     public bool ShowHints { get; set; } = true;
 
+    [JsonPropertyName("loop_gallery")]
+    public bool LoopGallery { get; set; } = true;
+
     [JsonPropertyName("theme")]
     public AppThemeMode Theme { get; set; } = AppThemeMode.System;
 
@@ -178,7 +184,7 @@ public sealed class GladiusConfig
     public string NextHotkey { get; set; } = AppInfo.DefaultNextHotkey;
 
     [JsonPropertyName("suppress_hotkeys_in_fullscreen")]
-    public bool SuppressHotkeysInFullscreen { get; set; } = false;
+    public bool SuppressHotkeysInFullscreen { get; set; } = true;
 
     // Startup & tray
     [JsonPropertyName("run_at_startup")]

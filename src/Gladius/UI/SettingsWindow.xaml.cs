@@ -52,6 +52,9 @@ public sealed partial class SettingsWindow : Window
         WindowId winId = Win32Interop.GetWindowIdFromWindow(hwnd);
         AppWindow appWin = AppWindow.GetFromWindowId(winId);
         appWin.Resize(new SizeInt32(980, 680));
+        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "gladius.ico");
+        if (File.Exists(iconPath))
+            appWin.SetIcon(iconPath);
 
         PopulateDropdowns();
         LoadFromConfig();
@@ -84,6 +87,7 @@ public sealed partial class SettingsWindow : Window
         BackdropCombo.SelectedItem = cfg.Backdrop;
         DimOpacitySlider.Value = cfg.DimOpacity;
         HintsToggle.IsOn = cfg.ShowHints;
+        LoopGalleryToggle.IsOn = cfg.LoopGallery;
 
         int accentIdx = GladiusConfig.AccentPalettes
             .Select((p, i) => (p, i))
@@ -136,6 +140,7 @@ public sealed partial class SettingsWindow : Window
         if (BackdropCombo.SelectedItem is OverlayBackdrop bd) cfg.Backdrop = bd;
         cfg.DimOpacity = Math.Round(DimOpacitySlider.Value, 2);
         cfg.ShowHints = HintsToggle.IsOn;
+        cfg.LoopGallery = LoopGalleryToggle.IsOn;
 
         if (AccentCombo.SelectedIndex >= 0 && AccentCombo.SelectedIndex < GladiusConfig.AccentPalettes.Count)
             cfg.BorderColor = GladiusConfig.AccentPalettes[AccentCombo.SelectedIndex].Hex;

@@ -15,9 +15,7 @@
 
         <StackPanel Grid.Row="0" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <Border Width="40" Height="40" CornerRadius="10" Background="#CD0000">
-                    <FontIcon Glyph="&#xE8B9;" Foreground="White" FontSize="20" />
-                </Border>
+                <Image Source="ms-appx:///Assets/gladius.ico" Width="40" Height="40" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Welcome to Gladius" Style="{StaticResource TitleTextBlockStyle}" />
                     <TextBlock Text="Pick the folder where your wallpapers live to get started."

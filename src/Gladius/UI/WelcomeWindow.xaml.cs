@@ -31,6 +31,9 @@ public sealed partial class WelcomeWindow : Window
         WindowId winId = Win32Interop.GetWindowIdFromWindow(hwnd);
         AppWindow appWin = AppWindow.GetFromWindowId(winId);
         appWin.Resize(new SizeInt32(560, 440));
+        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "gladius.ico");
+        if (File.Exists(iconPath))
+            appWin.SetIcon(iconPath);
         CenterOnPrimaryDisplay(appWin);
 
         SubfoldersCheck.IsChecked = _config.Current.Recursive;

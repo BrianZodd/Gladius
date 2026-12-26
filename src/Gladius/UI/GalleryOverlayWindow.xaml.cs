@@ -9,6 +9,7 @@ using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -36,6 +37,20 @@ public sealed partial class GalleryOverlayWindow : Window
 
     private readonly ConcurrentDictionary<string, CanvasBitmap> _bitmaps = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _loadingKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<int, AnimatedCardState> _animatedCards = [];
+
+    private sealed class AnimatedCardState
+    {
+        public float CenterX;
+        public float CenterY;
+        public float Width;
+        public float Height;
+        public float Scale;
+        public float RotationDegrees;
+        public float ShearX;
+        public float Opacity;
+        public float SelectionGlow;
+    }
 
     private IReadOnlyList<WallpaperItem> _items = [];
     private GalleryLayout _activeLayout = GalleryLayout.ShearedStrip;
@@ -98,6 +113,10 @@ public sealed partial class GalleryOverlayWindow : Window
 
         // WS_EX_TOOLWINDOW keeps komorebi and other tiling WMs from managing the overlay.
         Win32.SetToolWindow(_hwnd);
+        Win32.ExtendTransparencyIntoClientArea(_hwnd);
+        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "gladius.ico");
+        if (File.Exists(iconPath))
+            _appWindow.SetIcon(iconPath);
         ApplyBackdrop();
     }
 
@@ -126,6 +145,7 @@ public sealed partial class GalleryOverlayWindow : Window
         _scrollX = _targetScrollX;
         _scrollY = 0f;
         _targetScrollY = 0f;
+        _animatedCards.Clear();
 
         HintsRow.Visibility = cfg.ShowHints ? Visibility.Visible : Visibility.Collapsed;
         UpdateFooter();
@@ -154,9 +174,17 @@ public sealed partial class GalleryOverlayWindow : Window
 
     private void ApplyBackdrop()
     {
-        SystemBackdrop = _config.Current.Backdrop == OverlayBackdrop.Acrylic
-            ? new DesktopAcrylicBackdrop()
-            : null;
+        GladiusConfig cfg = _config.Current;
+        byte dimAlpha = (byte)Math.Clamp((int)(cfg.DimOpacity * 255), 0, 255);
+        SystemBackdrop = cfg.Backdrop switch
+        {
+            OverlayBackdrop.Acrylic => new DesktopAcrylicBackdrop(),
+            OverlayBackdrop.Mica => new MicaBackdrop { Kind = MicaKind.Base },
+            OverlayBackdrop.MicaAlt => new MicaBackdrop { Kind = MicaKind.BaseAlt },
+            OverlayBackdrop.Dim => new TransparentTintBackdrop(Color.FromArgb(dimAlpha, 0, 0, 0)),
+            OverlayBackdrop.None => new TransparentTintBackdrop(Color.FromArgb(0, 0, 0, 0)),
+            _ => new DesktopAcrylicBackdrop()
+        };
     }
 
     private void CheckPendingUpdateBadge()
@@ -236,10 +264,52 @@ public sealed partial class GalleryOverlayWindow : Window
         if (!_isPresented || _items.Count == 0)
             return;
 
-        // Smooth exponential damping for 60fps scrolling.
-        float lerp = 1f - MathF.Exp(-14f * (float)args.Timing.ElapsedTime.TotalSeconds);
-        _scrollX += (_targetScrollX - _scrollX) * lerp;
-        _scrollY += (_targetScrollY - _scrollY) * lerp;
+        float dt = Math.Clamp((float)args.Timing.ElapsedTime.TotalSeconds, 0.001f, 0.05f);
+        float scrollLerp = 1f - MathF.Exp(-14f * dt);
+        _scrollX += (_targetScrollX - _scrollX) * scrollLerp;
+        _scrollY += (_targetScrollY - _scrollY) * scrollLerp;
+
+        float w = (float)sender.Size.Width;
+        float h = (float)sender.Size.Height;
+        if (w <= 1f || h <= 1f)
+            return;
+
+        LayoutViewportResult target = LayoutEngine.Compute(
+            _activeLayout, _items.Count, _selectedIndex, w, h, _scrollX, _scrollY, _config.Current);
+        _lastFrame = target;
+
+        float cardLerp = 1f - MathF.Exp(-16f * dt);
+        foreach (LayoutCardFrame card in target.Cards)
+        {
+            float targetGlow = card.IsSelected ? 1f : 0f;
+            if (!_animatedCards.TryGetValue(card.Index, out AnimatedCardState? state))
+            {
+                _animatedCards[card.Index] = new AnimatedCardState
+                {
+                    CenterX = card.CenterX,
+                    CenterY = card.CenterY,
+                    Width = card.Width,
+                    Height = card.Height,
+                    Scale = card.Scale * 0.92f,
+                    RotationDegrees = card.RotationDegrees,
+                    ShearX = card.ShearX,
+                    Opacity = 0f,
+                    SelectionGlow = targetGlow
+                };
+            }
+            else
+            {
+                state.CenterX += (card.CenterX - state.CenterX) * cardLerp;
+                state.CenterY += (card.CenterY - state.CenterY) * cardLerp;
+                state.Width += (card.Width - state.Width) * cardLerp;
+                state.Height += (card.Height - state.Height) * cardLerp;
+                state.Scale += (card.Scale - state.Scale) * cardLerp;
+                state.RotationDegrees += (card.RotationDegrees - state.RotationDegrees) * cardLerp;
+                state.ShearX += (card.ShearX - state.ShearX) * cardLerp;
+                state.Opacity += (card.Opacity - state.Opacity) * cardLerp;
+                state.SelectionGlow += (targetGlow - state.SelectionGlow) * cardLerp;
+            }
+        }
     }
 
     private void OnCanvasDraw(ICanvasAnimatedControl sender, CanvasAnimatedDrawEventArgs args)
@@ -249,22 +319,36 @@ public sealed partial class GalleryOverlayWindow : Window
         float h = (float)sender.Size.Height;
         GladiusConfig cfg = _config.Current;
 
-        byte dimAlpha = cfg.Backdrop == OverlayBackdrop.Acrylic
-            ? (byte)96
-            : (byte)Math.Clamp((int)(cfg.DimOpacity * 255), 0, 255);
-        ds.FillRectangle(0, 0, w, h, Color.FromArgb(dimAlpha, 0, 0, 0));
-
         if (_items.Count == 0)
             return;
 
-        LayoutViewportResult frame = LayoutEngine.Compute(
+        LayoutViewportResult frame = _lastFrame ?? LayoutEngine.Compute(
             _activeLayout, _items.Count, _selectedIndex, w, h, _scrollX, _scrollY, cfg);
         _lastFrame = frame;
 
         Color accent = ParseColor(cfg.BorderColor, Color.FromArgb(255, 205, 0, 0));
 
-        foreach (LayoutCardFrame card in frame.Cards)
-            DrawCard(ds, card, _items[card.Index], accent, cfg);
+        foreach (LayoutCardFrame target in frame.Cards)
+        {
+            LayoutCardFrame renderCard = target;
+            float glow = target.IsSelected ? 1f : 0f;
+            if (_animatedCards.TryGetValue(target.Index, out AnimatedCardState? s))
+            {
+                renderCard = target with
+                {
+                    CenterX = s.CenterX,
+                    CenterY = s.CenterY,
+                    Width = s.Width,
+                    Height = s.Height,
+                    Scale = s.Scale,
+                    RotationDegrees = s.RotationDegrees,
+                    ShearX = s.ShearX,
+                    Opacity = s.Opacity
+                };
+                glow = s.SelectionGlow;
+            }
+            DrawCard(ds, renderCard, _items[target.Index], accent, glow, cfg);
+        }
     }
 
     private void DrawCard(
@@ -272,6 +356,7 @@ public sealed partial class GalleryOverlayWindow : Window
         LayoutCardFrame card,
         WallpaperItem item,
         Color accent,
+        float selectionGlow,
         GladiusConfig cfg)
     {
         float cw = card.Width * card.Scale;
@@ -312,9 +397,10 @@ public sealed partial class GalleryOverlayWindow : Window
             }
         }
 
-        if (card.IsSelected)
+        if (selectionGlow > 0.05f)
         {
-            ds.DrawRoundedRectangle(localRect, radius, radius, accent, 3.5f);
+            Color glowAccent = Color.FromArgb((byte)(255 * Math.Clamp(selectionGlow, 0f, 1f)), accent.R, accent.G, accent.B);
+            ds.DrawRoundedRectangle(localRect, radius, radius, glowAccent, 2.0f + 1.8f * selectionGlow);
         }
         else
         {
@@ -521,7 +607,19 @@ public sealed partial class GalleryOverlayWindow : Window
         Dismiss();
     }
 
-    private void MoveSelection(int delta) => SelectIndex(_selectedIndex + delta);
+    private void MoveSelection(int delta)
+    {
+        if (_items.Count == 0)
+            return;
+
+        int next = _selectedIndex + delta;
+        if (_config.Current.LoopGallery)
+            next = ((next % _items.Count) + _items.Count) % _items.Count;
+        else
+            next = Math.Clamp(next, 0, _items.Count - 1);
+
+        SelectIndex(next);
+    }
 
     private void SelectIndex(int index)
     {

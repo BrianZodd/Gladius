@@ -16,9 +16,7 @@
 
             <NavigationView.PaneHeader>
                 <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,12,12,8">
-                    <Border Width="28" Height="28" CornerRadius="7" Background="#CD0000">
-                        <FontIcon Glyph="&#xE8B9;" Foreground="White" FontSize="14" />
-                    </Border>
+                    <Image Source="ms-appx:///Assets/gladius.ico" Width="28" Height="28" />
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="Gladius" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock Text="Wallpaper Switcher" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
@@ -118,7 +116,7 @@
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="Overlay backdrop"
-                                               Description="Choose Windows Acrylic blur-behind or a clean dimmed scrim.">
+                                               Description="Choose Acrylic, Mica, Mica Alt, Dim, or None (transparent).">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></controls:SettingsCard.HeaderIcon>
                             <ComboBox x:Name="BackdropCombo" Width="180" SelectionChanged="OnSettingChanged" />
                         </controls:SettingsCard>
@@ -139,6 +137,12 @@
                                                Description="Display subtle floating keyboard and mouse hints at the bottom of the gallery.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE946;" /></controls:SettingsCard.HeaderIcon>
                             <ToggleSwitch x:Name="HintsToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Loop gallery navigation"
+                                               Description="Wrap smoothly from the last wallpaper back to the first (and vice versa).">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EE;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="LoopGalleryToggle" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsExpander Header="Advanced gallery &amp; memory"
@@ -245,8 +249,8 @@
                             </StackPanel>
                         </controls:SettingsCard>
 
-                        <controls:SettingsCard Header="Suppress shortcuts in fullscreen or maximized apps"
-                                               Description="Game-friendly passthrough: temporarily releases hotkeys while another app is fullscreen or maximized.">
+                        <controls:SettingsCard Header="Suppress shortcuts in fullscreen apps &amp; games"
+                                               Description="Game-friendly passthrough: temporarily releases hotkeys while a fullscreen game or video is active (normal maximized windows still work).">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7FC;" /></controls:SettingsCard.HeaderIcon>
                             <ToggleSwitch x:Name="SuppressFullscreenToggle" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
