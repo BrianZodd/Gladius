@@ -12,8 +12,8 @@ public static class AppInfo
     public const string ReleasesPage = $"https://github.com/{RepoSlug}/releases/latest";
     public const string DefaultGalleryHotkey = "Alt+W";
     public const string DefaultNextHotkey = "Alt+Shift+W";
-    public const string DefaultToggleRotationHotkey = "Alt+R";
-    public const string DefaultCycleRotationModeHotkey = "Alt+Shift+R";
+    public const string DefaultToggleRotationHotkey = "Ctrl+Alt+R";
+    public const string DefaultCycleRotationModeHotkey = "Ctrl+Alt+Shift+R";
     public const string HotkeyOff = "off";
     public const string SingleInstanceMutexName = "Local\\GladiusWallpaperSwitcherMutex";
     public const string SingleInstancePipeName = "GladiusWallpaperSwitcherPipe";
