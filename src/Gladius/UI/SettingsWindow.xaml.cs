@@ -1,0 +1,339 @@
+using System.Diagnostics;
+using Gladius.Core;
+using Gladius.Core.Models;
+using Gladius.Core.Services;
+using Gladius.Services;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using WinRT.Interop;
+
+namespace Gladius.UI;
+
+public sealed partial class SettingsWindow : Window
+{
+    private readonly ConfigService _config;
+    private readonly LibraryService _library;
+    private readonly WallpaperService _wallpaper;
+    private readonly GlobalHotkeyService _hotkeys;
+    private readonly UpdateService _updates;
+    private readonly DiagnosticLogService _log;
+    private readonly Action _openGallery;
+
+    private bool _loading = true;
+
+    public SettingsWindow(
+        ConfigService config,
+        LibraryService library,
+        WallpaperService wallpaper,
+        GlobalHotkeyService hotkeys,
+        UpdateService updates,
+        DiagnosticLogService log,
+        Action openGallery)
+    {
+        InitializeComponent();
+        _config = config;
+        _library = library;
+        _wallpaper = wallpaper;
+        _hotkeys = hotkeys;
+        _updates = updates;
+        _log = log;
+        _openGallery = openGallery;
+
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+
+        nint hwnd = WindowNative.GetWindowHandle(this);
+        WindowId winId = Win32Interop.GetWindowIdFromWindow(hwnd);
+        AppWindow appWin = AppWindow.GetFromWindowId(winId);
+        appWin.Resize(new SizeInt32(980, 680));
+
+        PopulateDropdowns();
+        LoadFromConfig();
+        NavView.SelectedItem = NavView.MenuItems[0];
+        _loading = false;
+    }
+
+    private void PopulateDropdowns()
+    {
+        LayoutCombo.ItemsSource = Enum.GetValues<GalleryLayout>();
+        BackdropCombo.ItemsSource = Enum.GetValues<OverlayBackdrop>();
+        AccentCombo.ItemsSource = GladiusConfig.AccentPalettes.Select(p => $"{p.Name} ({p.Hex})").ToList();
+        TransitionCombo.ItemsSource = Enum.GetValues<TransitionEffect>();
+        RotationModeCombo.ItemsSource = Enum.GetValues<RotationMode>();
+        FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
+        ThemeCombo.ItemsSource = Enum.GetValues<AppThemeMode>();
+    }
+
+    private void LoadFromConfig()
+    {
+        GladiusConfig cfg = _config.Current;
+
+        UpdateLibrarySummary();
+        RecursiveToggle.IsOn = cfg.Recursive;
+        OnSelectCommandBox.Text = cfg.OnSelectCommand ?? string.Empty;
+
+        LayoutCombo.SelectedItem = cfg.GalleryLayout;
+        VisibleTilesSlider.Value = cfg.NumberOfPictures;
+        ShearToggle.IsOn = cfg.Shear;
+        BackdropCombo.SelectedItem = cfg.Backdrop;
+        DimOpacitySlider.Value = cfg.DimOpacity;
+        HintsToggle.IsOn = cfg.ShowHints;
+
+        int accentIdx = GladiusConfig.AccentPalettes
+            .Select((p, i) => (p, i))
+            .FirstOrDefault(x => string.Equals(x.p.Hex, cfg.BorderColor, StringComparison.OrdinalIgnoreCase)).i;
+        AccentCombo.SelectedIndex = accentIdx;
+
+        ReduceMemToggle.IsOn = cfg.ReduceMemoryWhenHidden;
+        ReduceShadowsToggle.IsOn = cfg.ReduceCardShadows;
+        LimitCardsToggle.IsOn = cfg.LimitVisibleCards;
+        ExcludeFanToggle.IsOn = cfg.ExcludeFanFromCardLimit;
+        ExcludeGridToggle.IsOn = cfg.ExcludeGridFromRandom;
+        DontRepeatLayoutsToggle.IsOn = cfg.DontRepeatLayouts;
+        FlatCardsToggle.IsOn = cfg.FlatGalleryCards;
+
+        TransitionCombo.SelectedItem = cfg.TransitionEffect;
+        TransitionDurationSlider.Value = cfg.TransitionDurationSeconds;
+        TransitionDurationLabel.Text = $"{cfg.TransitionDurationSeconds:0.0}s";
+
+        RotationModeCombo.SelectedItem = cfg.RotationMode;
+        RotationIntervalBox.Value = cfg.RotationIntervalMinutes;
+        FitModeCombo.SelectedItem = cfg.FitMode;
+        RotateOnLogonToggle.IsOn = cfg.RotateOnLogon;
+
+        GalleryHotkeyBox.Text = cfg.Hotkey;
+        NextHotkeyBox.Text = cfg.NextHotkey;
+        SuppressFullscreenToggle.IsOn = cfg.SuppressHotkeysInFullscreen;
+        UpdateHotkeyStatusBadges();
+
+        RunAtStartupToggle.IsOn = cfg.RunAtStartup;
+        StartMinimizedToggle.IsOn = cfg.StartMinimized;
+        ShowTrayToggle.IsOn = cfg.ShowTrayIcon;
+        ThemeCombo.SelectedItem = cfg.Theme;
+        AutoUpdateToggle.IsOn = cfg.AutoCheckUpdates;
+
+        VersionText.Text = $"v{AppInfo.Version}";
+        ApplyTheme(cfg.Theme);
+    }
+
+    private void SaveToConfig()
+    {
+        if (_loading) return;
+
+        GladiusConfig cfg = _config.Current;
+        cfg.Recursive = RecursiveToggle.IsOn;
+        cfg.OnSelectCommand = string.IsNullOrWhiteSpace(OnSelectCommandBox.Text) ? null : OnSelectCommandBox.Text.Trim();
+
+        if (LayoutCombo.SelectedItem is GalleryLayout layout) cfg.GalleryLayout = layout;
+        cfg.NumberOfPictures = (int)Math.Round(VisibleTilesSlider.Value);
+        cfg.Shear = ShearToggle.IsOn;
+        if (BackdropCombo.SelectedItem is OverlayBackdrop bd) cfg.Backdrop = bd;
+        cfg.DimOpacity = Math.Round(DimOpacitySlider.Value, 2);
+        cfg.ShowHints = HintsToggle.IsOn;
+
+        if (AccentCombo.SelectedIndex >= 0 && AccentCombo.SelectedIndex < GladiusConfig.AccentPalettes.Count)
+            cfg.BorderColor = GladiusConfig.AccentPalettes[AccentCombo.SelectedIndex].Hex;
+
+        cfg.ReduceMemoryWhenHidden = ReduceMemToggle.IsOn;
+        cfg.ReduceCardShadows = ReduceShadowsToggle.IsOn;
+        cfg.LimitVisibleCards = LimitCardsToggle.IsOn;
+        cfg.ExcludeFanFromCardLimit = ExcludeFanToggle.IsOn;
+        cfg.ExcludeGridFromRandom = ExcludeGridToggle.IsOn;
+        cfg.DontRepeatLayouts = DontRepeatLayoutsToggle.IsOn;
+        cfg.FlatGalleryCards = FlatCardsToggle.IsOn;
+
+        if (TransitionCombo.SelectedItem is TransitionEffect fx) cfg.TransitionEffect = fx;
+        cfg.TransitionDurationSeconds = Math.Round(TransitionDurationSlider.Value, 1);
+        TransitionDurationLabel.Text = $"{cfg.TransitionDurationSeconds:0.0}s";
+
+        if (RotationModeCombo.SelectedItem is RotationMode rm) cfg.RotationMode = rm;
+        if (!double.IsNaN(RotationIntervalBox.Value))
+            cfg.RotationIntervalMinutes = (int)Math.Clamp(RotationIntervalBox.Value, 1, 1440);
+        if (FitModeCombo.SelectedItem is WallpaperFitMode fm) cfg.FitMode = fm;
+        cfg.RotateOnLogon = RotateOnLogonToggle.IsOn;
+
+        cfg.SuppressHotkeysInFullscreen = SuppressFullscreenToggle.IsOn;
+        cfg.RunAtStartup = RunAtStartupToggle.IsOn;
+        cfg.StartMinimized = StartMinimizedToggle.IsOn;
+        cfg.ShowTrayIcon = ShowTrayToggle.IsOn;
+        if (ThemeCombo.SelectedItem is AppThemeMode theme)
+        {
+            cfg.Theme = theme;
+            ApplyTheme(theme);
+        }
+        cfg.AutoCheckUpdates = AutoUpdateToggle.IsOn;
+
+        _config.Save(cfg);
+    }
+
+    private void ApplyTheme(AppThemeMode theme)
+    {
+        if (Content is FrameworkElement root)
+        {
+            root.RequestedTheme = theme switch
+            {
+                AppThemeMode.Dark => ElementTheme.Dark,
+                AppThemeMode.Light => ElementTheme.Light,
+                _ => ElementTheme.Default
+            };
+        }
+    }
+
+    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (args.SelectedItem is not NavigationViewItem item || item.Tag is not string tag)
+            return;
+
+        LibrarySection.Visibility = tag == "Library" ? Visibility.Visible : Visibility.Collapsed;
+        GallerySection.Visibility = tag == "Gallery" ? Visibility.Visible : Visibility.Collapsed;
+        TransitionsSection.Visibility = tag == "Transitions" ? Visibility.Visible : Visibility.Collapsed;
+        RotationSection.Visibility = tag == "Rotation" ? Visibility.Visible : Visibility.Collapsed;
+        ShortcutsSection.Visibility = tag == "Shortcuts" ? Visibility.Visible : Visibility.Collapsed;
+        GeneralSection.Visibility = tag == "General" ? Visibility.Visible : Visibility.Collapsed;
+        DiagnosticsSection.Visibility = tag == "Diagnostics" ? Visibility.Visible : Visibility.Collapsed;
+        AboutSection.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (tag == "Diagnostics")
+            RefreshDiagnosticsView();
+    }
+
+    private void OnSettingChanged(object sender, RoutedEventArgs e) => SaveToConfig();
+    private void OnSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => SaveToConfig();
+    private void OnNumberBoxChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) => SaveToConfig();
+    private void OnTextSettingLostFocus(object sender, RoutedEventArgs e) => SaveToConfig();
+
+    private void OnHotkeyBoxLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        GladiusConfig cfg = _config.Current;
+
+        string gText = GalleryHotkeyBox.Text.Trim();
+        if (HotkeyParser.IsOff(gText))
+            cfg.Hotkey = AppInfo.HotkeyOff;
+        else if (HotkeyParser.Parse(gText) is { } parsedG)
+        {
+            cfg.Hotkey = parsedG.Canonical;
+            GalleryHotkeyBox.Text = parsedG.Canonical;
+        }
+
+        string nText = NextHotkeyBox.Text.Trim();
+        if (HotkeyParser.IsOff(nText))
+            cfg.NextHotkey = AppInfo.HotkeyOff;
+        else if (HotkeyParser.Parse(nText) is { } parsedN)
+        {
+            cfg.NextHotkey = parsedN.Canonical;
+            NextHotkeyBox.Text = parsedN.Canonical;
+        }
+
+        _config.Save(cfg);
+        UpdateHotkeyStatusBadges();
+    }
+
+    private void UpdateHotkeyStatusBadges()
+    {
+        GalleryHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.Hotkey)
+            ? "Off"
+            : (_hotkeys.GalleryHotkeyActive ? "Active" : "In use");
+
+        NextHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.NextHotkey)
+            ? "Off"
+            : (_hotkeys.NextHotkeyActive ? "Active" : "In use");
+    }
+
+    private void OnChooseFolderClicked(object sender, RoutedEventArgs e)
+    {
+        nint hwnd = WindowNative.GetWindowHandle(this);
+        string? picked = FolderPickerService.PickFolder(hwnd, "Choose your Gladius wallpapers folder");
+        if (string.IsNullOrWhiteSpace(picked))
+            return;
+
+        _config.Current.WallpaperPath = picked;
+        _config.Current.HasCompletedSetup = true;
+        _config.Save();
+        UpdateLibrarySummary();
+    }
+
+    private void OnOpenFolderClicked(object sender, RoutedEventArgs e)
+    {
+        if (Directory.Exists(_config.Current.WallpaperPath))
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_config.Current.WallpaperPath}\"") { UseShellExecute = true });
+    }
+
+    private void UpdateLibrarySummary()
+    {
+        string path = _config.Current.WallpaperPath;
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            LibraryPathSummary.Text = "No valid folder selected.";
+            return;
+        }
+
+        int count = _library.Scan(path, _config.Current.Recursive).Count;
+        LibraryPathSummary.Text = $"{path}  •  {count} wallpaper{(count == 1 ? "" : "s")}";
+    }
+
+    private void OnOpenGalleryClicked(object sender, RoutedEventArgs e) => _openGallery();
+
+    private void OnPreviewTransitionClicked(object sender, RoutedEventArgs e) =>
+        _ = _wallpaper.ApplyNextWallpaperAsync(useNativeFadeOnly: false);
+
+    private void RefreshDiagnosticsView()
+    {
+        IReadOnlyDictionary<LogSeverity, int> counts = _log.GetSeverityCounts();
+        SeveritySummaryText.Text =
+            $"FATAL: {counts[LogSeverity.Fatal]}  •  ERROR: {counts[LogSeverity.Error]}  •  " +
+            $"WARN: {counts[LogSeverity.Warn]}  •  INFO: {counts[LogSeverity.Info]}  •  " +
+            $"DEBUG: {counts[LogSeverity.Debug]}  •  TRACE: {counts[LogSeverity.Trace]}";
+
+        IReadOnlyList<DiagnosticEntry> entries = _log.Snapshot();
+        DiagnosticsOutputBox.Text = string.Join(Environment.NewLine, entries.Reverse().Take(250)
+            .Select(e => $"[{e.Timestamp:HH:mm:ss}] [{e.Severity}] [{e.Category}/{e.EventName}] {e.Message}"));
+    }
+
+    private void OnRefreshLogsClicked(object sender, RoutedEventArgs e) => RefreshDiagnosticsView();
+
+    private void OnCopyLogsClicked(object sender, RoutedEventArgs e)
+    {
+        DataPackage pkg = new();
+        pkg.SetText(_log.ExportAsJsonl());
+        Clipboard.SetContent(pkg);
+    }
+
+    private void OnOpenLogsFolderClicked(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(_log.LogsDirectory);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_log.LogsDirectory}\"") { UseShellExecute = true });
+    }
+
+    private void OnClearLogsClicked(object sender, RoutedEventArgs e)
+    {
+        _log.ClearInMemory();
+        RefreshDiagnosticsView();
+    }
+
+    private void OnDeepTracingToggled(object sender, RoutedEventArgs e) =>
+        _log.DeepTracingEnabled = DeepTracingToggle.IsOn;
+
+    private async void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
+    {
+        UpdateStatusText.Text = "Checking GitHub releases...";
+        ReleaseInfo? latest = await _updates.CheckNowAsync(force: true);
+        if (latest is null)
+        {
+            UpdateStatusText.Text = "Could not reach GitHub.";
+        }
+        else if (UpdateService.IsNewer(latest.TagName))
+        {
+            UpdateStatusText.Text = $"Update available: {latest.TagName} (current: v{AppInfo.Version}).";
+        }
+        else
+        {
+            UpdateStatusText.Text = $"Gladius v{AppInfo.Version} is up to date.";
+        }
+    }
+}

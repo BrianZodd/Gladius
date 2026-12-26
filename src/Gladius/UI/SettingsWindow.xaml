@@ -1,0 +1,338 @@
+<Window
+    x:Class="Gladius.UI.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
+    Title="Gladius">
+
+    <Grid>
+        <NavigationView
+            x:Name="NavView"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            PaneDisplayMode="Left"
+            OpenPaneLength="230"
+            SelectionChanged="OnNavSelectionChanged">
+
+            <NavigationView.PaneHeader>
+                <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,12,12,8">
+                    <Border Width="28" Height="28" CornerRadius="7" Background="#CD0000">
+                        <FontIcon Glyph="&#xE8B9;" Foreground="White" FontSize="14" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Gladius" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="Wallpaper Switcher" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </NavigationView.PaneHeader>
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Library" Tag="Library">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8B7;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Gallery" Tag="Gallery">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8B9;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Transitions" Tag="Transitions">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE945;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Rotation" Tag="Rotation">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE895;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Shortcuts" Tag="Shortcuts">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE765;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="General" Tag="General">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE713;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="Diagnostics" Tag="Diagnostics">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE756;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="About" Tag="About">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+
+            <ScrollViewer Padding="32,24,32,32">
+                <Grid MaxWidth="780" HorizontalAlignment="Left">
+
+                    <!-- LIBRARY SECTION -->
+                    <StackPanel x:Name="LibrarySection" Spacing="10" Visibility="Visible">
+                        <TextBlock Text="Wallpaper Library" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Wallpaper folder"
+                                               Description="Gladius never modifies or moves files inside your wallpaper folder.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B7;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Open" Click="OnOpenFolderClicked" />
+                                <Button Content="Choose folder..." Style="{StaticResource AccentButtonStyle}" Click="OnChooseFolderClicked" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <TextBlock x:Name="LibraryPathSummary"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Margin="4,0,0,4" />
+
+                        <controls:SettingsCard Header="Include subfolders"
+                                               Description="Recursively scan nested folders inside your wallpaper directory.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8F4;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="RecursiveToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Custom apply command (optional)"
+                                               Description="Run a command instead of setting the Windows wallpaper. Use {path} for the chosen file.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE756;" /></controls:SettingsCard.HeaderIcon>
+                            <TextBox x:Name="OnSelectCommandBox" Width="280" PlaceholderText="e.g. wal -i &quot;{path}&quot;" LostFocus="OnTextSettingLostFocus" />
+                        </controls:SettingsCard>
+
+                        <Button Content="Open Gallery Now (Alt+W)"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Margin="0,12,0,0"
+                                Click="OnOpenGalleryClicked" />
+                    </StackPanel>
+
+                    <!-- GALLERY SECTION -->
+                    <StackPanel x:Name="GallerySection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="Gallery" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Gallery layout"
+                                               Description="Press Tab while the gallery is open to cycle layouts live.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xF0E2;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="LayoutCombo" Width="180" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Visible tiles (Strip layout)"
+                                               Description="Number of wallpapers visible at once across the horizontal strip (3–15).">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8A9;" /></controls:SettingsCard.HeaderIcon>
+                            <Slider x:Name="VisibleTilesSlider" Width="180" Minimum="3" Maximum="15" StepFrequency="1" ValueChanged="OnSliderChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Shear tiles into parallelograms"
+                                               Description="Signature slanted strip look inspired by hyprquickpaper.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE745;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="ShearToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Overlay backdrop"
+                                               Description="Choose Windows Acrylic blur-behind or a clean dimmed scrim.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="BackdropCombo" Width="180" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Dim opacity"
+                                               Description="Darkness of the Dim backdrop behind the gallery.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE706;" /></controls:SettingsCard.HeaderIcon>
+                            <Slider x:Name="DimOpacitySlider" Width="180" Minimum="0.2" Maximum="0.95" StepFrequency="0.05" ValueChanged="OnSliderChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Selection accent color"
+                                               Description="Colors the active wallpaper frame inside the gallery.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="AccentCombo" Width="180" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Show on-screen hints"
+                                               Description="Display subtle floating keyboard and mouse hints at the bottom of the gallery.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE946;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="HintsToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsExpander Header="Advanced gallery &amp; memory"
+                                                   Description="Fine-tune card depth, random layout behavior, and idle GPU memory.">
+                            <controls:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE9E9;" /></controls:SettingsExpander.HeaderIcon>
+                            <controls:SettingsExpander.Items>
+                                <controls:SettingsCard Header="Release textures while hidden">
+                                    <ToggleSwitch x:Name="ReduceMemToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard Header="Reduce card shadows">
+                                    <ToggleSwitch x:Name="ReduceShadowsToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard Header="Limit visible neighboring cards">
+                                    <ToggleSwitch x:Name="LimitCardsToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard Header="Exclude Fan from card limit">
+                                    <ToggleSwitch x:Name="ExcludeFanToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard Header="Exclude Grid from Random">
+                                    <ToggleSwitch x:Name="ExcludeGridToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard Header="Don't repeat Random layouts">
+                                    <ToggleSwitch x:Name="DontRepeatLayoutsToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                                <controls:SettingsCard Header="Flat gallery cards (disable tilt &amp; shear)">
+                                    <ToggleSwitch x:Name="FlatCardsToggle" Toggled="OnSettingChanged" />
+                                </controls:SettingsCard>
+                            </controls:SettingsExpander.Items>
+                        </controls:SettingsExpander>
+                    </StackPanel>
+
+                    <!-- TRANSITIONS SECTION -->
+                    <StackPanel x:Name="TransitionsSection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="Desktop Transitions" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Transition effect"
+                                               Description="Rendered on the Windows desktop layer behind your desktop icons.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE945;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="TransitionCombo" Width="200" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Transition duration (seconds)"
+                                               Description="Adjustable from 0.2s to 3.0s.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Slider x:Name="TransitionDurationSlider" Width="160" Minimum="0.2" Maximum="3.0" StepFrequency="0.1" ValueChanged="OnSliderChanged" />
+                                <TextBlock x:Name="TransitionDurationLabel" Width="40" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <Button Content="Preview transition on next wallpaper"
+                                Click="OnPreviewTransitionClicked"
+                                Margin="0,8,0,0" />
+                    </StackPanel>
+
+                    <!-- ROTATION SECTION -->
+                    <StackPanel x:Name="RotationSection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="Wallpaper Rotation" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Rotation mode"
+                                               Description="Automatically cycle wallpapers on a timer.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="RotationModeCombo" Width="180" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Interval (minutes)"
+                                               Description="How often to change wallpapers when rotation is enabled.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE823;" /></controls:SettingsCard.HeaderIcon>
+                            <NumberBox x:Name="RotationIntervalBox" Width="140" Minimum="1" Maximum="1440" SpinButtonPlacementMode="Compact" ValueChanged="OnNumberBoxChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Wallpaper fit mode"
+                                               Description="Applied via Windows IDesktopWallpaper.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE740;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="FitModeCombo" Width="180" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Rotate wallpaper at logon"
+                                               Description="Pick a fresh wallpaper silently when Gladius starts with Windows.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7E8;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="RotateOnLogonToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+                    </StackPanel>
+
+                    <!-- SHORTCUTS SECTION -->
+                    <StackPanel x:Name="ShortcutsSection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="Global Shortcuts" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Open / close gallery"
+                                               Description="Examples: Alt+W, Ctrl+Alt+P, F9, or off.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="GalleryHotkeyBox" Width="150" LostFocus="OnHotkeyBoxLostFocus" />
+                                <TextBlock x:Name="GalleryHotkeyStatus" VerticalAlignment="Center" FontSize="12" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Next wallpaper immediately"
+                                               Description="Applies the next wallpaper using your rotation mode.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE893;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="NextHotkeyBox" Width="150" LostFocus="OnHotkeyBoxLostFocus" />
+                                <TextBlock x:Name="NextHotkeyStatus" VerticalAlignment="Center" FontSize="12" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Suppress shortcuts in fullscreen or maximized apps"
+                                               Description="Game-friendly passthrough: temporarily releases hotkeys while another app is fullscreen or maximized.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7FC;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="SuppressFullscreenToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+                    </StackPanel>
+
+                    <!-- GENERAL / STARTUP SECTION -->
+                    <StackPanel x:Name="GeneralSection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="General &amp; Startup" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Run Gladius at Windows startup"
+                                               Description="Start Gladius automatically when you sign in to Windows.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7E8;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="RunAtStartupToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Start minimized to system tray"
+                                               Description="Launch silently in the background without opening this window.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE921;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="StartMinimizedToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Show system tray icon"
+                                               Description="Keep Gladius accessible in the Windows notification area.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE91C;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="ShowTrayToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="App theme"
+                                               Description="Follow Windows Light/Dark mode or force a theme.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE793;" /></controls:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="ThemeCombo" Width="180" SelectionChanged="OnSettingChanged" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Check for updates automatically"
+                                               Description="Checks GitHub releases at most once a day in the background.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch x:Name="AutoUpdateToggle" Toggled="OnSettingChanged" />
+                        </controls:SettingsCard>
+                    </StackPanel>
+
+                    <!-- DIAGNOSTICS SECTION -->
+                    <StackPanel x:Name="DiagnosticsSection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="Diagnostics" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Refresh" Click="OnRefreshLogsClicked" />
+                            <Button Content="Copy JSONL" Click="OnCopyLogsClicked" />
+                            <Button Content="Open log folder" Click="OnOpenLogsFolderClicked" />
+                            <Button Content="Clear view" Click="OnClearLogsClicked" />
+                            <ToggleSwitch x:Name="DeepTracingToggle" Header="Deep tracing" Margin="12,-8,0,0" Toggled="OnDeepTracingToggled" />
+                        </StackPanel>
+
+                        <TextBlock x:Name="SeveritySummaryText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <TextBox x:Name="DiagnosticsOutputBox"
+                                 IsReadOnly="True"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 FontFamily="Cascadia Mono"
+                                 FontSize="12"
+                                 Height="380"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Auto" />
+                    </StackPanel>
+
+                    <!-- ABOUT SECTION -->
+                    <StackPanel x:Name="AboutSection" Spacing="10" Visibility="Collapsed">
+                        <TextBlock Text="About Gladius" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,8" />
+
+                        <controls:SettingsCard Header="Gladius" Description="Keyboard-driven wallpaper switcher and animated gallery for Windows. MIT licensed.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B9;" /></controls:SettingsCard.HeaderIcon>
+                            <TextBlock x:Name="VersionText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Application updates" Description="Check GitHub for the latest stable release.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE896;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Check for updates" Click="OnCheckUpdatesClicked" />
+                                <HyperlinkButton Content="GitHub Releases" NavigateUri="https://github.com/BrianZodd/Gladius/releases" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <TextBlock x:Name="UpdateStatusText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </NavigationView>
+    </Grid>
+</Window>

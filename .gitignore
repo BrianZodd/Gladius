@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 .venv/
+bin/
+obj/
+.vs/
 build/
 dist/
 packaging/icon-preview-*.png

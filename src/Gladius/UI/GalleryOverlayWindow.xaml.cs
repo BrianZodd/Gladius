@@ -1,0 +1,592 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+using Gladius.Core.Models;
+using Gladius.Core.Services;
+using Gladius.Interop;
+using Gladius.Services;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.Graphics.Canvas.UI;
+using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+using Windows.Graphics;
+using Windows.System;
+using Windows.UI;
+using WinRT.Interop;
+
+namespace Gladius.UI;
+
+public sealed partial class GalleryOverlayWindow : Window
+{
+    private const float DragThreshold = 6f;
+
+    private readonly ConfigService _config;
+    private readonly LibraryService _library;
+    private readonly ThumbCacheService _thumbs;
+    private readonly WallpaperService _wallpaper;
+    private readonly UpdateService _updates;
+    private readonly DiagnosticLogService _log;
+    private readonly LayoutEngine _layoutEngine = new();
+    private readonly Action _openSettingsRequested;
+
+    private readonly ConcurrentDictionary<string, CanvasBitmap> _bitmaps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, byte> _loadingKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    private IReadOnlyList<WallpaperItem> _items = [];
+    private GalleryLayout _activeLayout = GalleryLayout.ShearedStrip;
+    private int _selectedIndex;
+    private float _scrollX;
+    private float _targetScrollX;
+    private float _scrollY;
+    private float _targetScrollY;
+    private LayoutViewportResult? _lastFrame;
+
+    private bool _pointerDown;
+    private bool _isDragging;
+    private Point _dragOrigin;
+    private float _dragStartScrollX;
+    private float _dragStartScrollY;
+    private bool _isPresented;
+    private CancellationTokenSource? _thumbCts;
+
+    private nint _hwnd;
+    private AppWindow? _appWindow;
+
+    public bool IsPresented => _isPresented;
+
+    public GalleryOverlayWindow(
+        ConfigService config,
+        LibraryService library,
+        ThumbCacheService thumbs,
+        WallpaperService wallpaper,
+        UpdateService updates,
+        DiagnosticLogService log,
+        Action openSettingsRequested)
+    {
+        InitializeComponent();
+        _config = config;
+        _library = library;
+        _thumbs = thumbs;
+        _wallpaper = wallpaper;
+        _updates = updates;
+        _log = log;
+        _openSettingsRequested = openSettingsRequested;
+
+        ConfigureOverlayWindow();
+        Closed += (_, _) => ReleaseBitmaps();
+    }
+
+    private void ConfigureOverlayWindow()
+    {
+        _hwnd = WindowNative.GetWindowHandle(this);
+        WindowId winId = Win32Interop.GetWindowIdFromWindow(_hwnd);
+        _appWindow = AppWindow.GetFromWindowId(winId);
+
+        if (_appWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.SetBorderAndTitleBar(false, false);
+            presenter.IsResizable = false;
+            presenter.IsAlwaysOnTop = true;
+        }
+
+        // WS_EX_TOOLWINDOW keeps komorebi and other tiling WMs from managing the overlay.
+        Win32.SetToolWindow(_hwnd);
+        ApplyBackdrop();
+    }
+
+    public bool PresentOnActiveMonitor()
+    {
+        GladiusConfig cfg = _config.Current;
+        _items = _library.Scan(cfg.WallpaperPath, cfg.Recursive);
+        if (_items.Count == 0)
+            return false;
+
+        ApplyBackdrop();
+        _activeLayout = _layoutEngine.ResolveLayout(cfg);
+        _selectedIndex = LibraryService.FindActiveWallpaperIndex(_items, _wallpaper.GetCurrentWallpaper());
+
+        Win32.RECT mon = Win32.GetActiveMonitorBounds();
+        _appWindow?.MoveAndResize(new RectInt32(mon.Left, mon.Top, mon.Width, mon.Height));
+        _appWindow?.Show();
+
+        Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, mon.Left, mon.Top, mon.Width, mon.Height, Win32.SWP_SHOWWINDOW);
+        Activate();
+        Win32.SetForegroundWindow(_hwnd);
+        RootGrid.Focus(FocusState.Programmatic);
+
+        float w = (float)Math.Max(1, mon.Width);
+        _targetScrollX = LayoutEngine.ComputeTargetScrollX(_activeLayout, _items.Count, _selectedIndex, w, cfg);
+        _scrollX = _targetScrollX;
+        _scrollY = 0f;
+        _targetScrollY = 0f;
+
+        HintsRow.Visibility = cfg.ShowHints ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFooter();
+        CheckPendingUpdateBadge();
+        StartThumbnailStream();
+
+        _isPresented = true;
+        GalleryCanvas.Paused = false;
+        _log.Info("Gallery", "open", $"Opened {_activeLayout} with {_items.Count} wallpapers.", "ok");
+        return true;
+    }
+
+    public void Dismiss()
+    {
+        if (!_isPresented)
+            return;
+
+        _isPresented = false;
+        GalleryCanvas.Paused = true;
+        _thumbCts?.Cancel();
+        _appWindow?.Hide();
+
+        if (_config.Current.ReduceMemoryWhenHidden)
+            ReleaseBitmaps();
+    }
+
+    private void ApplyBackdrop()
+    {
+        SystemBackdrop = _config.Current.Backdrop == OverlayBackdrop.Acrylic
+            ? new DesktopAcrylicBackdrop()
+            : null;
+    }
+
+    private void CheckPendingUpdateBadge()
+    {
+        ReleaseInfo? pending = _updates.GetPendingUpdate();
+        if (pending is not null)
+        {
+            UpdateBadgeText.Text = $"Update {pending.TagName} available";
+            UpdateBadgeText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            UpdateBadgeText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void StartThumbnailStream()
+    {
+        _thumbCts?.Cancel();
+        _thumbCts = new CancellationTokenSource();
+        CancellationToken ct = _thumbCts.Token;
+
+        // Prioritize thumbnails near the currently selected wallpaper first.
+        List<WallpaperItem> ordered = _items
+            .Select((item, idx) => (item, dist: Math.Abs(idx - _selectedIndex)))
+            .OrderBy(x => x.dist)
+            .Select(x => x.item)
+            .ToList();
+
+        _ = Task.Run(async () =>
+        {
+            foreach (WallpaperItem item in ordered)
+            {
+                if (ct.IsCancellationRequested)
+                    break;
+                if (_bitmaps.ContainsKey(item.CacheKey) || !_loadingKeys.TryAdd(item.CacheKey, 0))
+                    continue;
+
+                try
+                {
+                    string? thumbPath = await _thumbs.EnsureThumbnailAsync(item, ct).ConfigureAwait(false);
+                    if (thumbPath is null || ct.IsCancellationRequested)
+                        continue;
+
+                    CanvasBitmap bmp = await CanvasBitmap.LoadAsync(GalleryCanvas, thumbPath).AsTask(ct).ConfigureAwait(false);
+                    _bitmaps[item.CacheKey] = bmp;
+                }
+                catch
+                {
+                    // Missing/corrupt image keeps placeholder tile without crashing.
+                }
+                finally
+                {
+                    _loadingKeys.TryRemove(item.CacheKey, out _);
+                }
+            }
+        }, ct);
+    }
+
+    private void ReleaseBitmaps()
+    {
+        foreach (var kv in _bitmaps)
+        {
+            try { kv.Value.Dispose(); } catch { }
+        }
+        _bitmaps.Clear();
+        _loadingKeys.Clear();
+    }
+
+    private void OnCanvasCreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
+    {
+        // Bitmaps stream in asynchronously per-tile so first paint is never blocked.
+    }
+
+    private void OnCanvasUpdate(ICanvasAnimatedControl sender, CanvasAnimatedUpdateEventArgs args)
+    {
+        if (!_isPresented || _items.Count == 0)
+            return;
+
+        // Smooth exponential damping for 60fps scrolling.
+        float lerp = 1f - MathF.Exp(-14f * (float)args.Timing.ElapsedTime.TotalSeconds);
+        _scrollX += (_targetScrollX - _scrollX) * lerp;
+        _scrollY += (_targetScrollY - _scrollY) * lerp;
+    }
+
+    private void OnCanvasDraw(ICanvasAnimatedControl sender, CanvasAnimatedDrawEventArgs args)
+    {
+        CanvasDrawingSession ds = args.DrawingSession;
+        float w = (float)sender.Size.Width;
+        float h = (float)sender.Size.Height;
+        GladiusConfig cfg = _config.Current;
+
+        byte dimAlpha = cfg.Backdrop == OverlayBackdrop.Acrylic
+            ? (byte)96
+            : (byte)Math.Clamp((int)(cfg.DimOpacity * 255), 0, 255);
+        ds.FillRectangle(0, 0, w, h, Color.FromArgb(dimAlpha, 0, 0, 0));
+
+        if (_items.Count == 0)
+            return;
+
+        LayoutViewportResult frame = LayoutEngine.Compute(
+            _activeLayout, _items.Count, _selectedIndex, w, h, _scrollX, _scrollY, cfg);
+        _lastFrame = frame;
+
+        Color accent = ParseColor(cfg.BorderColor, Color.FromArgb(255, 205, 0, 0));
+
+        foreach (LayoutCardFrame card in frame.Cards)
+            DrawCard(ds, card, _items[card.Index], accent, cfg);
+    }
+
+    private void DrawCard(
+        CanvasDrawingSession ds,
+        LayoutCardFrame card,
+        WallpaperItem item,
+        Color accent,
+        GladiusConfig cfg)
+    {
+        float cw = card.Width * card.Scale;
+        float ch = card.Height * card.Scale;
+        float halfW = cw * 0.5f;
+        float halfH = ch * 0.5f;
+
+        Matrix3x2 transform = Matrix3x2.Identity;
+        if (MathF.Abs(card.ShearX) > 0.001f)
+            transform *= new Matrix3x2(1f, 0f, card.ShearX, 1f, 0f, 0f);
+        if (MathF.Abs(card.RotationDegrees) > 0.01f)
+            transform *= Matrix3x2.CreateRotation(card.RotationDegrees * MathF.PI / 180f);
+        transform *= Matrix3x2.CreateTranslation(card.CenterX, card.CenterY);
+
+        ds.Transform = transform;
+        Rect localRect = new(-halfW, -halfH, cw, ch);
+        float radius = MathF.Abs(card.ShearX) > 0.001f ? 4f : 10f;
+
+        // Subtle shadow behind focused or non-reduced cards.
+        if (!cfg.ReduceCardShadows || card.IsSelected)
+        {
+            Rect shadowRect = new(-halfW + 4, -halfH + 8, cw, ch);
+            byte shadowA = (byte)(card.Opacity * (card.IsSelected ? 140 : 75));
+            ds.FillRoundedRectangle(shadowRect, radius, radius, Color.FromArgb(shadowA, 0, 0, 0));
+        }
+
+        using (CanvasGeometry clipGeom = CanvasGeometry.CreateRoundedRectangle(ds, localRect, radius, radius))
+        using (ds.CreateLayer(card.Opacity, clipGeom))
+        {
+            if (_bitmaps.TryGetValue(item.CacheKey, out CanvasBitmap? bmp))
+            {
+                Rect srcRect = ComputeCoverSourceRect(bmp.SizeInPixels.Width, bmp.SizeInPixels.Height, cw, ch);
+                ds.DrawImage(bmp, localRect, srcRect, 1f, CanvasImageInterpolation.HighQualityCubic);
+            }
+            else
+            {
+                ds.FillRectangle(localRect, Color.FromArgb(45, 255, 255, 255));
+            }
+        }
+
+        if (card.IsSelected)
+        {
+            ds.DrawRoundedRectangle(localRect, radius, radius, accent, 3.5f);
+        }
+        else
+        {
+            ds.DrawRoundedRectangle(localRect, radius, radius, Color.FromArgb((byte)(card.Opacity * 48), 255, 255, 255), 1f);
+        }
+
+        ds.Transform = Matrix3x2.Identity;
+    }
+
+    private static Rect ComputeCoverSourceRect(uint srcW, uint srcH, float dstW, float dstH)
+    {
+        double srcAr = (double)srcW / Math.Max(1u, srcH);
+        double dstAr = dstW / Math.Max(1f, dstH);
+
+        if (srcAr > dstAr)
+        {
+            double cropW = srcH * dstAr;
+            return new Rect((srcW - cropW) * 0.5, 0, cropW, srcH);
+        }
+        else
+        {
+            double cropH = srcW / dstAr;
+            return new Rect(0, (srcH - cropH) * 0.5, srcW, cropH);
+        }
+    }
+
+    private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (!_isPresented || _items.Count == 0)
+            return;
+
+        bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+        switch (e.Key)
+        {
+            case VirtualKey.Right:
+            case VirtualKey.J:
+            case VirtualKey.L:
+                MoveSelection(1);
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Left:
+            case VirtualKey.K:
+            case VirtualKey.H:
+                MoveSelection(-1);
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Down when _activeLayout == GalleryLayout.Grid:
+                MoveSelection(_lastFrame?.GridColumns ?? 4);
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Up when _activeLayout == GalleryLayout.Grid:
+                MoveSelection(-(_lastFrame?.GridColumns ?? 4));
+                e.Handled = true;
+                break;
+
+            case VirtualKey.D:
+            case VirtualKey.PageDown:
+                MoveSelection(_activeLayout == GalleryLayout.Grid ? (_lastFrame?.GridColumns ?? 4) * 2 : _config.Current.NumberOfPictures);
+                e.Handled = true;
+                break;
+
+            case VirtualKey.U:
+            case VirtualKey.PageUp:
+                MoveSelection(-(_activeLayout == GalleryLayout.Grid ? (_lastFrame?.GridColumns ?? 4) * 2 : _config.Current.NumberOfPictures));
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Home:
+                SelectIndex(0);
+                e.Handled = true;
+                break;
+
+            case VirtualKey.End:
+                SelectIndex(_items.Count - 1);
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Tab:
+                _activeLayout = LayoutEngine.CycleLayout(_activeLayout, shift ? -1 : 1);
+                RecenterScroll();
+                UpdateFooter();
+                e.Handled = true;
+                break;
+
+            case VirtualKey.R:
+                ReloadLibrary();
+                e.Handled = true;
+                break;
+
+            case VirtualKey.S:
+                Dismiss();
+                _openSettingsRequested();
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Space:
+            case VirtualKey.Enter:
+                ApplySelectedAndDismiss();
+                e.Handled = true;
+                break;
+
+            case VirtualKey.Escape:
+                Dismiss();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void OnPointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_isPresented || _items.Count == 0)
+            return;
+
+        int delta = e.GetCurrentPoint(RootGrid).Properties.MouseWheelDelta;
+        if (_activeLayout == GalleryLayout.Grid && _lastFrame is not null)
+        {
+            _targetScrollY = Math.Clamp(_targetScrollY - delta * 1.4f, 0f, _lastFrame.MaxScrollY);
+        }
+        else if (_activeLayout == GalleryLayout.ShearedStrip && _lastFrame is not null && _lastFrame.MaxScrollX > 0f)
+        {
+            _targetScrollX = Math.Clamp(_targetScrollX - delta * 1.8f, 0f, _lastFrame.MaxScrollX);
+        }
+        else
+        {
+            MoveSelection(delta > 0 ? -1 : 1);
+        }
+    }
+
+    private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_isPresented)
+            return;
+
+        _pointerDown = true;
+        _isDragging = false;
+        _dragOrigin = e.GetCurrentPoint(RootGrid).Position;
+        _dragStartScrollX = _targetScrollX;
+        _dragStartScrollY = _targetScrollY;
+        RootGrid.CapturePointer(e.Pointer);
+    }
+
+    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_pointerDown || _lastFrame is null)
+            return;
+
+        Point pos = e.GetCurrentPoint(RootGrid).Position;
+        float dx = (float)(pos.X - _dragOrigin.X);
+        float dy = (float)(pos.Y - _dragOrigin.Y);
+        if (MathF.Abs(dx) > DragThreshold || MathF.Abs(dy) > DragThreshold)
+            _isDragging = true;
+
+        if (!_isDragging)
+            return;
+
+        if (_activeLayout == GalleryLayout.Grid)
+        {
+            _targetScrollY = Math.Clamp(_dragStartScrollY - dy, 0f, _lastFrame.MaxScrollY);
+            _scrollY = _targetScrollY;
+        }
+        else if (_activeLayout == GalleryLayout.ShearedStrip && _lastFrame.MaxScrollX > 0f)
+        {
+            _targetScrollX = Math.Clamp(_dragStartScrollX - dx, 0f, _lastFrame.MaxScrollX);
+            _scrollX = _targetScrollX;
+        }
+    }
+
+    private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_pointerDown)
+            return;
+
+        Point pos = e.GetCurrentPoint(RootGrid).Position;
+        bool wasClick = !_isDragging;
+        _pointerDown = false;
+        _isDragging = false;
+        RootGrid.ReleasePointerCapture(e.Pointer);
+
+        if (!wasClick || _lastFrame is null)
+            return;
+
+        // Hit-test cards from topmost ZOrder down so overlapping Carousel/Fan/Depth cards select accurately.
+        for (int i = _lastFrame.Cards.Count - 1; i >= 0; i--)
+        {
+            LayoutCardFrame card = _lastFrame.Cards[i];
+            float halfW = card.Width * card.Scale * 0.5f;
+            float halfH = card.Height * card.Scale * 0.5f;
+            if (pos.X >= card.CenterX - halfW && pos.X <= card.CenterX + halfW &&
+                pos.Y >= card.CenterY - halfH && pos.Y <= card.CenterY + halfH)
+            {
+                _selectedIndex = card.Index;
+                UpdateFooter();
+                ApplySelectedAndDismiss();
+                return;
+            }
+        }
+
+        // Clicking empty dimmed backdrop dismisses the overlay cleanly.
+        Dismiss();
+    }
+
+    private void MoveSelection(int delta) => SelectIndex(_selectedIndex + delta);
+
+    private void SelectIndex(int index)
+    {
+        if (_items.Count == 0)
+            return;
+        _selectedIndex = Math.Clamp(index, 0, _items.Count - 1);
+        RecenterScroll();
+        UpdateFooter();
+    }
+
+    private void RecenterScroll()
+    {
+        float w = (float)Math.Max(1, GalleryCanvas.Size.Width);
+        _targetScrollX = LayoutEngine.ComputeTargetScrollX(_activeLayout, _items.Count, _selectedIndex, w, _config.Current);
+    }
+
+    private void ReloadLibrary()
+    {
+        GladiusConfig cfg = _config.Current;
+        _items = _library.Scan(cfg.WallpaperPath, cfg.Recursive);
+        _selectedIndex = Math.Clamp(_selectedIndex, 0, Math.Max(0, _items.Count - 1));
+        RecenterScroll();
+        UpdateFooter();
+        StartThumbnailStream();
+    }
+
+    private void ApplySelectedAndDismiss()
+    {
+        if (_items.Count == 0)
+            return;
+
+        WallpaperItem chosen = _items[_selectedIndex];
+        Dismiss();
+        _ = _wallpaper.ApplyWallpaperAsync(chosen.FullPath);
+    }
+
+    private void UpdateFooter()
+    {
+        if (_items.Count == 0)
+            return;
+        FileNameText.Text = _items[_selectedIndex].FileName;
+        CounterText.Text = $"{_selectedIndex + 1} / {_items.Count}";
+        LayoutPillText.Text = _activeLayout switch
+        {
+            GalleryLayout.ShearedStrip => "STRIP",
+            GalleryLayout.Carousel => "CAROUSEL",
+            GalleryLayout.Depth => "DEPTH",
+            GalleryLayout.Fan => "FAN",
+            GalleryLayout.Grid => "GRID",
+            _ => _activeLayout.ToString().ToUpperInvariant()
+        };
+    }
+
+    private static Color ParseColor(string hex, Color fallback)
+    {
+        try
+        {
+            string s = hex.Trim().TrimStart('#');
+            if (s.Length == 6)
+            {
+                byte r = Convert.ToByte(s[0..2], 16);
+                byte g = Convert.ToByte(s[2..4], 16);
+                byte b = Convert.ToByte(s[4..6], 16);
+                return Color.FromArgb(255, r, g, b);
+            }
+        }
+        catch { }
+        return fallback;
+    }
+}

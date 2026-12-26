@@ -11,27 +11,33 @@
 
 ## Current focus
 
-*(2026-12-22 — built-in hotkey, implemented and not tested)*
+*(2026-12-26 — Gladius v2 native C# / WinUI 3 / Win2D rewrite, implemented and not yet built or tested)*
 
-- Gladius no longer needs whkd: it registers its own hotkey (default Alt+W). Why it is built
-  this way is in DECISIONS.md, 2026-12-22.
-- Merged into `main` untested by Brian's call; he will open testing later. The public
-  download is still 1.0.0, which has no built-in hotkey.
-- Next: run the Testing queue below, then a new release once Brian approves it.
+- Implemented full Gladius v2 in `src/Gladius.Core`, `src/Gladius`, and `tests/Gladius.Tests`,
+  plus the new Envoy-inspired multi-size icon in `packaging/gladius.ico` and updated
+  `packaging/gladius.iss` (see DECISIONS.md, 2026-12-26).
+- Legacy `gladius.py` remains in the tree until v2 passes live acceptance on Hammer.
+- Next: install `.NET 10 SDK` (`winget install Microsoft.DotNet.SDK.10`) and run the Testing
+  queue below once Brian opens testing for v2.
 
 ### Testing queue
 
-- [ ] Unit suites pass (`test_gladius`, `test_packaging`), and the installer compiles.
-- [ ] From source: `--hotkey Alt+W` turns it on, Alt+W opens the picker **with keyboard focus**,
-      and Alt+W while it is open does nothing.
-- [ ] Settings panel: cycling the Hotkey row quickly ends with the hotkey shown working and one
-      helper running; a combination another program owns shows "(in use)" without clipping.
-- [ ] `off` stops the helper and removes the startup entry; the hotkey returns after sign-in
-      when it is on.
-- [ ] Packaged build: helper memory use, no Qt DLLs loaded in it, no console flash.
-- [ ] Installer: fresh install with the box ticked and unticked, silent install, upgrade over
-      1.0.0, upgrade while the helper runs, upgrade keeping "off"; uninstall while the helper
-      runs leaves no files or startup entry behind.
+- [ ] Install `.NET 10 SDK` via `winget install Microsoft.DotNet.SDK.10`, restore packages, and
+      confirm `dotnet build Gladius.sln -p:Platform=x64` and `dotnet test tests/Gladius.Tests` pass.
+- [ ] First-run Welcome & Folder Picker: launch with empty/missing `wallpaper_path`, pick a folder
+      via native `IFileOpenDialog`, verify `config.json` saves and gallery opens immediately.
+- [ ] Centering & layouts: verify 1, 2, 3, and 20+ wallpapers are centered in Sheared Strip and
+      Grid; cycle all 5 layouts (`ShearedStrip`, `Carousel`, `Depth`, `Fan`, `Grid`) with `Tab`
+      / `Shift+Tab` and test `Random` mode.
+- [ ] Input parity: verify `←/→`, `H/L`, `J/K`, `D/U`, `PgUp/PgDn`, `Home/End`, `Space/Enter`,
+      `R`, `S`, `Esc`, mouse wheel, click-drag, and click-to-apply, plus subtle bottom hints.
+- [ ] Desktop-layer transitions: verify all 13 GPU transitions + Native Fade on single &
+      multi-monitor setups; confirm desktop icons stay above the transition with zero end flash.
+- [ ] Tray, startup & fullscreen suppression: verify tray icon & menu, Run at startup, Start
+      minimized, idle memory, and that `Alt+W` / `Alt+Shift+W` pass through in fullscreen apps.
+- [ ] komorebi live acceptance: fullscreen overlay keeps exact geometry, never tiles, restores focus.
+- [ ] Installer: `dotnet publish` + Inno Setup 6 (`packaging/gladius.iss`), test fresh install,
+      upgrade over v1.0.0 (preserving `config.json`), and clean uninstall; then retire `gladius.py`.
 
 *(2026-10-11 — first installer release)*
 

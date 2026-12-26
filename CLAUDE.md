@@ -16,30 +16,25 @@ port of [hyprquickpaper](https://github.com/iamsurjog/hyprquickpaper) (Linux/Way
 → pick → wallpaper set via Win32 → app exits. Free and open source (MIT); the repo
 is public. Short build, then maintenance-only.
 
-**Status**: v1 shipped 2026-08-20 — built, live-tested under komorebi, maintenance mode.
-First public installer release: v1.0.0 on 2026-10-11, with the Selected Frame icon.
-51 tests and CI installer lifecycle checks passed; winget PR #492552 is pending.
-`gladius.py` + `test_gladius.py` and `test_packaging.py`. The planning scaffolds (`SPEC.md`,
-`BLUEPRINT.md`, `RESEARCH-notes.md`) have self-destructed per their headers; their essence is
-in ARCHIVE.md and DECISIONS.md. Current distribution status lives in ROADMAP.md.
+**Status**: v1.0.0 shipped 2026-10-11 (public release; winget PR #492552 pending).
+**v2.0.0** (native C# / .NET 10 + WinUI 3 + Win2D rewrite) is **implemented** on `main` as of
+2026-12-26 and awaiting build/test once Brian opens testing. Legacy `gladius.py` remains in place
+until v2 passes live acceptance. Current distribution and test status live in ROADMAP.md.
 
 ## Stack & layout
 
-- Python 3.12 + PySide6 (only dependency); single-file app `gladius.py`. Tests are stdlib
-  `unittest` in `test_gladius.py` — `python -m unittest test_gladius -v`.
-- User config auto-creates at `%APPDATA%\Gladius\config.json`; thumbnail cache and transcode
-  scratch under `%LOCALAPPDATA%\Gladius\`. Nothing user-specific is committed.
-- **Distribution**: `packaging/build.py` makes an Inno Setup installer around a PyInstaller
-  *onedir* bundle (never onefile —
-  it would unpack on every launch and kill the hotkey premise); tag `v*` fires
-  `.github/workflows/release.yml`, which builds and releases one setup executable.
-  winget submission is separate; Scoop is deferred. Dependency licenses and
-  source locations are bundled by `packaging/collect_licenses.py`. Runbook:
-  `packaging/RELEASING.md`.
-- **Hotkey**: built in (default Alt+W). `gladius --background` is a helper that registers it
-  and starts the picker as a separate process; it runs above the Qt imports in `gladius.py`
-  and must never load Qt. No outside hotkey program is needed. Tiling window managers are
-  kept away by the `Qt.Tool` window flag.
+- **v2 (active)**: C# (.NET 10, `net10.0-windows10.0.22621.0`) + **WinUI 3** (Windows App SDK,
+  unpackaged `WindowsPackageType=None`) + **Win2D** + **CommunityToolkit.WinUI** + **H.NotifyIcon.WinUI**
+  (all MIT). Solution: `Gladius.sln` → `src/Gladius.Core` (pure logic), `src/Gladius` (WinUI 3 app,
+  Win2D gallery & `WorkerW` desktop transitions, Fluent Settings, Tray), `tests/Gladius.Tests` (xUnit).
+- User config lives at `%APPDATA%\Gladius\config.json` (auto-migrates v1 configs); 960 px thumbnail
+  cache, transcode scratch, and rotating JSONL diagnostics live under `%LOCALAPPDATA%\Gladius\`.
+- **Distribution**: `dotnet publish` + Inno Setup 6 (`packaging/gladius.iss`) around the unpackaged
+  x64 build. Tag `v*` fires `.github/workflows/release.yml`. Runbook: `packaging/RELEASING.md`.
+- **Tray & Hotkeys**: Resident single-instance tray app (`--minimized` on Windows startup) wakes
+  the fullscreen gallery overlay in `< 30 ms` on `Alt+W` (and applies next wallpaper on `Alt+Shift+W`),
+  with optional fullscreen/maximized app passthrough. Overlay uses `WS_EX_TOOLWINDOW` so komorebi
+  never tiles it.
 
 ## Documentation system
 
@@ -58,12 +53,11 @@ free of Node tooling.
 
 1. **Nothing machine-specific is committed.** User config lives in `%APPDATA%\Gladius\`,
    generated files in `%LOCALAPPDATA%\Gladius\`; the repo must work verbatim for a stranger.
-2. **Single-file app, single runtime dependency.** `gladius.py` + stdlib + PySide6 is the
-   whole application. Distribution scaffolding (`packaging/`, `.github/`, `bucket/`,
-   PyInstaller in `requirements-dev.txt`) is build-time only and never ships inside the
-   app. Any new file or dependency needs a DECISIONS.md entry first.
-3. **No code reuse from hyprquickpaper** — it has no license file. Lessons and behavior
-   parity only; every line here is original.
+2. **MIT-clean native Windows stack.** All runtime dependencies (`WindowsAppSDK`, `Win2D`,
+   `CommunityToolkit.WinUI`, `H.NotifyIcon.WinUI`) must stay MIT/permissive-compatible — no GPL
+   UI toolkits. Any new dependency needs a DECISIONS.md entry first.
+3. **No code reuse from hyprquickpaper or wallflip-gallery** — behavior parity and design lessons
+   only; every line here is original.
 4. **The wallpaper folder is read-only to Gladius.** Never write, move, or rename anything
    inside it.
 5. **Registry writes are limited** to the fit-mode keys under `HKCU\Control Panel\Desktop`

@@ -12,6 +12,7 @@ The append-only ledger of *what changed and why* — project substance (product 
 - 2026-10-11 — Red, black, and white Selected Frame icon
 - 2026-10-11 — Windows setup installer and winget submission
 - 2026-12-22 — Built-in global hotkey, no whkd needed
+- 2026-12-26 — Gladius v2: Native C# (.NET 10) + WinUI 3 + Win2D rewrite & Envoy-inspired icon
 - [2026-08-20 — Founding design calls (forge session)](#2026-08-20--founding-design-calls-forge-session)
 - [2026-08-20 — v1 build session (spike verdicts, production hardening, live acceptance)](#2026-08-20--v1-build-session-spike-verdicts-production-hardening-live-acceptance)
 - [2026-08-20 — Scaffold retirement + release gated behind shakedown testing](#2026-08-20--scaffold-retirement--release-gated-behind-shakedown-testing)
@@ -19,6 +20,7 @@ The append-only ledger of *what changed and why* — project substance (product 
 - [2026-10-11 — Red, black, and white Selected Frame icon](#2026-10-11--red-black-and-white-selected-frame-icon)
 - [2026-10-11 — Windows setup installer and winget submission](#2026-10-11--windows-setup-installer-and-winget-submission)
 - [2026-12-22 — Built-in global hotkey, no whkd needed](#2026-12-22--built-in-global-hotkey-no-whkd-needed)
+- [2026-12-26 — Gladius v2: Native C# (.NET 10) + WinUI 3 + Win2D rewrite & Envoy-inspired icon](#2026-12-26--gladius-v2-native-c-net-10--winui-3--win2d-rewrite--envoy-inspired-icon)
 
 ---
 
@@ -285,3 +287,26 @@ panel or with `--hotkey`. This reverses the v1 "no tray/daemon mode" non-goal in
 - **Ticked by default in the installer, and visible there.** Upgrades use `--hotkey default`,
   which keeps an earlier choice, including "off".
 - **One new registry value**, the per-user startup entry, so invariant 5 was widened.
+
+## 2026-12-26 — Gladius v2: Native C# (.NET 10) + WinUI 3 + Win2D rewrite & Envoy-inspired icon
+
+Shakedown on Hammer surfaced core v1 UX gaps: left-aligned tiles when few wallpapers exist,
+a dead-end config-file error on first run instead of a folder picker, no system tray presence,
+no on-screen hints, and a desire for full Windows 11 Fluent UI settings plus WallFlip Gallery
+parity (5 gallery layouts, 13 desktop-layer transitions, timed rotation, fullscreen hotkey
+suppression, and multi-monitor awareness).
+
+- **Stack pivot from Python + PySide6 to C# (.NET 10) + WinUI 3 + Win2D.** `PySide6-Fluent-Widgets`
+  is GPLv3 (incompatible with Gladius's MIT license), and CPU-bound QPainter cannot drive 60fps
+  4K `WorkerW` desktop-layer transitions smoothly. WinUI 3 delivers official Microsoft Fluent UI
+  (Mica, Acrylic, `NavigationView`, `SettingsCard`), native `IDesktopWallpaper` COM + `WorkerW`
+  desktop-layer attachment, `< 30 ms` warm overlay wake from the system tray, and a 100% MIT-clean
+  dependency set (`Microsoft.WindowsAppSDK`, `Microsoft.Graphics.Win2D`,
+  `CommunityToolkit.WinUI.Controls.SettingsControls`, `H.NotifyIcon.WinUI`).
+- **Supersedes v1 Invariant 2 (single-file Python app).** Core logic lives in `src/Gladius.Core`
+  (unit-testable via xUnit in `tests/Gladius.Tests`), UI and Win32/Win2D services live in
+  `src/Gladius`. Legacy `gladius.py` remains untouched in the repo until v2 passes live testing.
+- **No code reuse.** Features inspired by `hyprquickpaper` and `wallflip-gallery` are original C#.
+- **Envoy-inspired v2 icon.** Generated via Nano Banana from Envoy's `gladius-showcase.webp` hero
+  card (dark obsidian squircle, 3 sheared parallelogram wallpaper cards, glowing `#CD0000` crimson
+  selected center frame) and compiled into multi-size `packaging/gladius.ico`.
