@@ -102,6 +102,7 @@ internal sealed class GlobalHotkeyService : IDisposable
             if (msg.message == Win32.WM_HOTKEY)
             {
                 int id = (int)msg.wParam;
+                _log.Info("Hotkeys", "pressed", id == GalleryHotkeyId ? "Gallery hotkey pressed." : "Next-wallpaper hotkey pressed.", "ok");
                 if (id == GalleryHotkeyId)
                     GalleryHotkeyPressed?.Invoke();
                 else if (id == NextHotkeyId)
@@ -130,6 +131,7 @@ internal sealed class GlobalHotkeyService : IDisposable
 
         if (suppressed)
         {
+            _log.Info("Hotkeys", "suppressed", "Global hotkeys temporarily suppressed while fullscreen app is active.", "suppressed");
             GalleryHotkeyActive = gallery is not null;
             NextHotkeyActive = next is not null;
             return;
@@ -138,7 +140,9 @@ internal sealed class GlobalHotkeyService : IDisposable
         if (gallery is not null)
         {
             GalleryHotkeyActive = Win32.RegisterHotKey(_hwnd, GalleryHotkeyId, gallery.Modifiers, gallery.VirtualKey);
-            if (!GalleryHotkeyActive)
+            if (GalleryHotkeyActive)
+                _log.Info("Hotkeys", "registered", $"Gallery hotkey {gallery.Canonical} registered.", "ok");
+            else
                 _log.Warn("Hotkeys", "register_conflict", $"Gallery hotkey {gallery.Canonical} is already in use by another app.");
         }
         else

@@ -178,7 +178,7 @@ public sealed class GladiusConfig
     public string NextHotkey { get; set; } = AppInfo.DefaultNextHotkey;
 
     [JsonPropertyName("suppress_hotkeys_in_fullscreen")]
-    public bool SuppressHotkeysInFullscreen { get; set; } = true;
+    public bool SuppressHotkeysInFullscreen { get; set; } = false;
 
     // Startup & tray
     [JsonPropertyName("run_at_startup")]

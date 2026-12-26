@@ -69,6 +69,8 @@ public sealed partial class GalleryOverlayWindow : Window
         Action openSettingsRequested)
     {
         InitializeComponent();
+        GalleryCanvas.ClearColor = Colors.Transparent;
+        GalleryCanvas.Paused = true;
         _config = config;
         _library = library;
         _thumbs = thumbs;
@@ -117,7 +119,7 @@ public sealed partial class GalleryOverlayWindow : Window
         Win32.SetWindowPos(_hwnd, Win32.HWND_TOPMOST, mon.Left, mon.Top, mon.Width, mon.Height, Win32.SWP_SHOWWINDOW);
         Activate();
         Win32.SetForegroundWindow(_hwnd);
-        RootGrid.Focus(FocusState.Programmatic);
+        FocusHost.Focus(FocusState.Programmatic);
 
         float w = (float)Math.Max(1, mon.Width);
         _targetScrollX = LayoutEngine.ComputeTargetScrollX(_activeLayout, _items.Count, _selectedIndex, w, cfg);

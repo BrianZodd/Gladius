@@ -29,6 +29,7 @@ public partial class App : Application
     private GalleryOverlayWindow? _galleryWindow;
     private SettingsWindow? _settingsWindow;
     private WelcomeWindow? _welcomeWindow;
+    private bool _isShuttingDown;
 
     public App()
     {
@@ -125,6 +126,25 @@ public partial class App : Application
             StartupService.SetEnabled(updated.RunAtStartup);
         };
 
+        // Keep the overlay window instantiated (hidden) so WinUI 3 stays resident in the tray
+        // even when Welcome or Settings windows are closed.
+        _galleryWindow = new GalleryOverlayWindow(
+            ConfigService,
+            LibraryService,
+            ThumbCacheService,
+            WallpaperService,
+            UpdateService,
+            LogService,
+            ShowSettingsWindow);
+        _galleryWindow.AppWindow.Closing += (s, args) =>
+        {
+            if (!_isShuttingDown)
+            {
+                args.Cancel = true;
+                _galleryWindow.Dismiss();
+            }
+        };
+
         LogService.Info("App", "startup", $"Gladius {AppInfo.Version} started.", "ok");
     }
 
@@ -132,6 +152,7 @@ public partial class App : Application
     {
         if (ConfigService.NeedsFirstRunSetup())
         {
+            LogService.Info("Gallery", "needs_setup", "Opening Welcome folder picker because no valid wallpaper folder is set.");
             ShowWelcomeWindow(openGalleryOnComplete: true);
             return;
         }
@@ -194,6 +215,8 @@ public partial class App : Application
 
     private void ShutdownApp()
     {
+        LogService.Info("App", "shutdown", "Gladius exiting by user request.", "ok");
+        _isShuttingDown = true;
         _pipeCts?.Cancel();
         _galleryWindow?.Dismiss();
         _galleryWindow?.Close();

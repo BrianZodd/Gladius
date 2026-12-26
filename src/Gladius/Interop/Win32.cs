@@ -286,8 +286,11 @@ internal static class Win32
         if (cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd")
             return false;
 
-        if (IsZoomed(fg))
-            return true;
+        // Only suppress for true fullscreen (games/videos), never normal maximized or tiled desktop windows.
+        long style = GetWindowLongPtr(fg, GWL_STYLE).ToInt64();
+        bool hasCaption = (style & WS_CAPTION) != 0;
+        if (hasCaption)
+            return false;
 
         if (!GetWindowRect(fg, out RECT winRect))
             return false;

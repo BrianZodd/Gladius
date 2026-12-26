@@ -5,22 +5,23 @@
     xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml"
     Title="Gladius">
 
-    <Grid x:Name="RootGrid"
-          Background="Transparent"
-          KeyDown="OnRootKeyDown"
-          PointerWheelChanged="OnPointerWheelChanged"
-          PointerPressed="OnPointerPressed"
-          PointerMoved="OnPointerMoved"
-          PointerReleased="OnPointerReleased"
-          IsTabStop="True">
+    <ContentControl x:Name="FocusHost"
+                    IsTabStop="True"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch"
+                    KeyDown="OnRootKeyDown">
+        <Grid x:Name="RootGrid"
+              Background="Transparent"
+              PointerWheelChanged="OnPointerWheelChanged"
+              PointerPressed="OnPointerPressed"
+              PointerMoved="OnPointerMoved"
+              PointerReleased="OnPointerReleased">
 
         <canvas:CanvasAnimatedControl
             x:Name="GalleryCanvas"
             Draw="OnCanvasDraw"
             Update="OnCanvasUpdate"
-            CreateResources="OnCanvasCreateResources"
-            ClearColor="Transparent"
-            TargetElapsedTime="00:00:00.0166667" />
+            CreateResources="OnCanvasCreateResources" />
 
         <!-- Subtle floating footer & minimal on-screen key/mouse hints (no heavy bar) -->
         <StackPanel x:Name="FooterPanel"
@@ -100,5 +101,6 @@
                 </StackPanel>
             </StackPanel>
         </StackPanel>
-    </Grid>
+        </Grid>
+    </ContentControl>
 </Window>
