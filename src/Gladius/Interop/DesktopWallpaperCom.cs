@@ -72,25 +72,42 @@ internal static class DesktopWallpaperCom
         return null;
     }
 
-    public static async Task<bool> SetWallpaperAsync(string imagePath, WallpaperFitMode fitMode)
+    public static async Task<bool> SetWallpaperAsync(string imagePath, WallpaperFitMode fitMode, bool instantNoFade = false)
     {
         string targetPath = await PrepareSettablePathAsync(imagePath).ConfigureAwait(false);
+        return SetPreparedWallpaper(targetPath, fitMode, instantNoFade);
+    }
+
+    public static bool SetPreparedWallpaper(string preparedPath, WallpaperFitMode fitMode, bool instantNoFade)
+    {
+        if (instantNoFade)
+        {
+            // SystemParametersInfoW swaps the desktop instantly without triggering Explorer's ~750ms fade.
+            ApplyFitRegistryFallback(fitMode);
+            if (Win32.SystemParametersInfoW(
+                Win32.SPI_SETDESKWALLPAPER,
+                0,
+                preparedPath,
+                Win32.SPIF_UPDATEINIFILE | Win32.SPIF_SENDWININICHANGE))
+            {
+                return true;
+            }
+        }
 
         try
         {
             IDesktopWallpaper com = (IDesktopWallpaper)new DesktopWallpaperClass();
             com.SetPosition(MapPosition(fitMode));
-            com.SetWallpaper(null, targetPath);
+            com.SetWallpaper(null, preparedPath);
             return true;
         }
         catch
         {
-            // Fallback to registry fit keys + SystemParametersInfoW if COM is unavailable.
             ApplyFitRegistryFallback(fitMode);
             return Win32.SystemParametersInfoW(
                 Win32.SPI_SETDESKWALLPAPER,
                 0,
-                targetPath,
+                preparedPath,
                 Win32.SPIF_UPDATEINIFILE | Win32.SPIF_SENDWININICHANGE);
         }
     }
@@ -129,7 +146,7 @@ internal static class DesktopWallpaperCom
         }
     }
 
-    private static async Task<string> PrepareSettablePathAsync(string imagePath)
+    public static async Task<string> PrepareSettablePathAsync(string imagePath)
     {
         string ext = Path.GetExtension(imagePath);
         if (!AppInfo.TranscodeExtensions.Contains(ext))

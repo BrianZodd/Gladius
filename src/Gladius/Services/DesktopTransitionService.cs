@@ -73,13 +73,13 @@ internal sealed class DesktopTransitionService
                 foreach (TransitionLayerWindow win in windows)
                     win.RevealAndStart();
 
-                // Apply the real Windows wallpaper underneath while the desktop-layer animation plays.
-                Task<bool> applyTask = Task.Run(applyWallpaperUnderneath);
+                // Play the full GPU transition to 100%, then swap the desktop wallpaper instantly
+                // while holding the final frame so Windows never plays a second fade on top.
                 await Task.WhenAll(windows.Select(w => w.WaitForCompletionAsync()));
-                bool applied = await applyTask;
+                bool applied = await Task.Run(applyWallpaperUnderneath);
 
-                // Brief hold ensures Windows finishes painting the desktop underneath with zero flash.
-                await Task.Delay(120);
+                // Brief hold lets Explorer commit the instant swap underneath before closing the overlay.
+                await Task.Delay(150);
 
                 foreach (TransitionLayerWindow win in windows)
                     win.SafeClose();

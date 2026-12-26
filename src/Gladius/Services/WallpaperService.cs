@@ -92,19 +92,25 @@ internal sealed class WallpaperService : IDisposable
 
             if (shouldAnimate)
             {
+                // Pre-transcode .webp/.avif/.gif before the animation starts so the instant swap never stalls.
+                string preparedPath = await DesktopWallpaperCom.PrepareSettablePathAsync(newWallpaperPath).ConfigureAwait(false);
+
                 bool applied = await _transitions.RunTransitionAsync(
                     previousPath!,
                     newWallpaperPath,
                     effect,
                     TimeSpan.FromSeconds(cfg.TransitionDurationSeconds),
-                    () => DesktopWallpaperCom.SetWallpaperAsync(newWallpaperPath, cfg.FitMode)).ConfigureAwait(false);
+                    () => Task.FromResult(DesktopWallpaperCom.SetPreparedWallpaper(preparedPath, cfg.FitMode, instantNoFade: true))).ConfigureAwait(false);
 
                 _log.Info("Wallpaper", "apply_animated", $"Applied {Path.GetFileName(newWallpaperPath)} with {effect}.", applied ? "ok" : "fallback");
                 if (applied)
                     return true;
             }
 
-            bool ok = await DesktopWallpaperCom.SetWallpaperAsync(newWallpaperPath, cfg.FitMode).ConfigureAwait(false);
+            bool ok = await DesktopWallpaperCom.SetWallpaperAsync(
+                newWallpaperPath,
+                cfg.FitMode,
+                instantNoFade: effect == TransitionEffect.None).ConfigureAwait(false);
             _log.Info("Wallpaper", "apply_direct", $"Applied {Path.GetFileName(newWallpaperPath)}.", ok ? "ok" : "failed");
             return ok;
         }
