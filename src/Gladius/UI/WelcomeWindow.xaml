@@ -18,7 +18,7 @@
                 <Image Source="ms-appx:///Assets/gladius.ico" Width="40" Height="40" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Welcome to Gladius" Style="{StaticResource TitleTextBlockStyle}" />
-                    <TextBlock Text="Pick the folder where your wallpapers live to get started."
+                    <TextBlock Text="Choose the folder where you keep your wallpapers so Gladius knows where to look."
                                Style="{StaticResource BodyTextBlockStyle}"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
@@ -57,13 +57,13 @@
 
         <StackPanel Grid.Row="2" Spacing="8">
             <CheckBox x:Name="SubfoldersCheck"
-                      Content="Include images in subfolders"
+                      Content="Include wallpapers inside subfolders"
                       IsChecked="True" />
             <CheckBox x:Name="StartupCheck"
-                      Content="Start Gladius automatically when Windows starts"
+                      Content="Start Gladius when Windows starts"
                       IsChecked="True" />
             <CheckBox x:Name="MinimizedCheck"
-                      Content="Start minimized to the system tray (press Alt+W anytime)"
+                      Content="Start minimized in the system tray (press Alt+W anytime)"
                       IsChecked="True" />
         </StackPanel>
 

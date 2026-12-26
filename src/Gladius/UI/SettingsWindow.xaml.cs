@@ -16,6 +16,73 @@ namespace Gladius.UI;
 
 public sealed partial class SettingsWindow : Window
 {
+    private sealed record OptionItem<T>(T Value, string Label);
+
+    private static readonly OptionItem<GalleryLayout>[] LayoutOptions =
+    [
+        new(GalleryLayout.ShearedStrip, "Sheared Strip"),
+        new(GalleryLayout.Carousel, "Carousel"),
+        new(GalleryLayout.Depth, "Depth"),
+        new(GalleryLayout.Fan, "Fan"),
+        new(GalleryLayout.Grid, "Grid"),
+        new(GalleryLayout.Random, "Random")
+    ];
+
+    private static readonly OptionItem<OverlayBackdrop>[] BackdropOptions =
+    [
+        new(OverlayBackdrop.Acrylic, "Acrylic (Blur)"),
+        new(OverlayBackdrop.Mica, "Mica"),
+        new(OverlayBackdrop.MicaAlt, "Mica Alt"),
+        new(OverlayBackdrop.Dim, "Dim"),
+        new(OverlayBackdrop.None, "None (Transparent)")
+    ];
+
+    private static readonly OptionItem<TransitionEffect>[] TransitionOptions =
+    [
+        new(TransitionEffect.CircleReveal, "Circle Reveal"),
+        new(TransitionEffect.Crossfade, "Crossfade"),
+        new(TransitionEffect.WipeLeft, "Wipe Left"),
+        new(TransitionEffect.WipeRight, "Wipe Right"),
+        new(TransitionEffect.WipeUp, "Wipe Up"),
+        new(TransitionEffect.WipeDown, "Wipe Down"),
+        new(TransitionEffect.DiagonalWipe, "Diagonal Wipe"),
+        new(TransitionEffect.Blinds, "Blinds"),
+        new(TransitionEffect.Dissolve, "Dissolve"),
+        new(TransitionEffect.ZoomIn, "Zoom In"),
+        new(TransitionEffect.ZoomOut, "Zoom Out"),
+        new(TransitionEffect.SlidePush, "Slide Push"),
+        new(TransitionEffect.CurtainSplit, "Curtain Split"),
+        new(TransitionEffect.DiamondIris, "Diamond Iris"),
+        new(TransitionEffect.ScanlineGlitch, "Scanline Glitch"),
+        new(TransitionEffect.NativeFade, "Windows Fade"),
+        new(TransitionEffect.None, "None")
+    ];
+
+    private static readonly OptionItem<RotationMode>[] RotationOptions =
+    [
+        new(RotationMode.Off, "Off"),
+        new(RotationMode.NoRepeats, "No Repeats"),
+        new(RotationMode.Shuffle, "Shuffle"),
+        new(RotationMode.InOrder, "In Order")
+    ];
+
+    private static readonly OptionItem<WallpaperFitMode>[] FitOptions =
+    [
+        new(WallpaperFitMode.Fill, "Fill"),
+        new(WallpaperFitMode.Fit, "Fit"),
+        new(WallpaperFitMode.Stretch, "Stretch"),
+        new(WallpaperFitMode.Tile, "Tile"),
+        new(WallpaperFitMode.Center, "Center"),
+        new(WallpaperFitMode.Span, "Span")
+    ];
+
+    private static readonly OptionItem<AppThemeMode>[] ThemeOptions =
+    [
+        new(AppThemeMode.System, "Match Windows"),
+        new(AppThemeMode.Dark, "Dark"),
+        new(AppThemeMode.Light, "Light")
+    ];
+
     private readonly ConfigService _config;
     private readonly LibraryService _library;
     private readonly WallpaperService _wallpaper;
@@ -64,13 +131,13 @@ public sealed partial class SettingsWindow : Window
 
     private void PopulateDropdowns()
     {
-        LayoutCombo.ItemsSource = Enum.GetValues<GalleryLayout>();
-        BackdropCombo.ItemsSource = Enum.GetValues<OverlayBackdrop>();
-        AccentCombo.ItemsSource = GladiusConfig.AccentPalettes.Select(p => $"{p.Name} ({p.Hex})").ToList();
-        TransitionCombo.ItemsSource = Enum.GetValues<TransitionEffect>();
-        RotationModeCombo.ItemsSource = Enum.GetValues<RotationMode>();
-        FitModeCombo.ItemsSource = Enum.GetValues<WallpaperFitMode>();
-        ThemeCombo.ItemsSource = Enum.GetValues<AppThemeMode>();
+        LayoutCombo.ItemsSource = LayoutOptions;
+        BackdropCombo.ItemsSource = BackdropOptions;
+        AccentCombo.ItemsSource = GladiusConfig.AccentPalettes;
+        TransitionCombo.ItemsSource = TransitionOptions;
+        RotationModeCombo.ItemsSource = RotationOptions;
+        FitModeCombo.ItemsSource = FitOptions;
+        ThemeCombo.ItemsSource = ThemeOptions;
     }
 
     private void LoadFromConfig()
@@ -81,10 +148,10 @@ public sealed partial class SettingsWindow : Window
         RecursiveToggle.IsOn = cfg.Recursive;
         OnSelectCommandBox.Text = cfg.OnSelectCommand ?? string.Empty;
 
-        LayoutCombo.SelectedItem = cfg.GalleryLayout;
+        LayoutCombo.SelectedItem = LayoutOptions.FirstOrDefault(o => o.Value == cfg.GalleryLayout) ?? LayoutOptions[0];
+        BackdropCombo.SelectedItem = BackdropOptions.FirstOrDefault(o => o.Value == cfg.Backdrop) ?? BackdropOptions[0];
         VisibleTilesSlider.Value = cfg.NumberOfPictures;
         ShearToggle.IsOn = cfg.Shear;
-        BackdropCombo.SelectedItem = cfg.Backdrop;
         DimOpacitySlider.Value = cfg.DimOpacity;
         HintsToggle.IsOn = cfg.ShowHints;
         LoopGalleryToggle.IsOn = cfg.LoopGallery;
@@ -102,13 +169,13 @@ public sealed partial class SettingsWindow : Window
         DontRepeatLayoutsToggle.IsOn = cfg.DontRepeatLayouts;
         FlatCardsToggle.IsOn = cfg.FlatGalleryCards;
 
-        TransitionCombo.SelectedItem = cfg.TransitionEffect;
+        TransitionCombo.SelectedItem = TransitionOptions.FirstOrDefault(o => o.Value == cfg.TransitionEffect) ?? TransitionOptions[0];
         TransitionDurationSlider.Value = cfg.TransitionDurationSeconds;
         TransitionDurationLabel.Text = $"{cfg.TransitionDurationSeconds:0.0}s";
 
-        RotationModeCombo.SelectedItem = cfg.RotationMode;
+        RotationModeCombo.SelectedItem = RotationOptions.FirstOrDefault(o => o.Value == cfg.RotationMode) ?? RotationOptions[0];
         RotationIntervalBox.Value = cfg.RotationIntervalMinutes;
-        FitModeCombo.SelectedItem = cfg.FitMode;
+        FitModeCombo.SelectedItem = FitOptions.FirstOrDefault(o => o.Value == cfg.FitMode) ?? FitOptions[0];
         RotateOnLogonToggle.IsOn = cfg.RotateOnLogon;
 
         GalleryHotkeyBox.Text = cfg.Hotkey;
@@ -119,10 +186,10 @@ public sealed partial class SettingsWindow : Window
         RunAtStartupToggle.IsOn = cfg.RunAtStartup;
         StartMinimizedToggle.IsOn = cfg.StartMinimized;
         ShowTrayToggle.IsOn = cfg.ShowTrayIcon;
-        ThemeCombo.SelectedItem = cfg.Theme;
+        ThemeCombo.SelectedItem = ThemeOptions.FirstOrDefault(o => o.Value == cfg.Theme) ?? ThemeOptions[0];
         AutoUpdateToggle.IsOn = cfg.AutoCheckUpdates;
 
-        VersionText.Text = $"v{AppInfo.Version}";
+        VersionText.Text = $"Version {AppInfo.Version}";
         ApplyTheme(cfg.Theme);
     }
 
@@ -134,16 +201,16 @@ public sealed partial class SettingsWindow : Window
         cfg.Recursive = RecursiveToggle.IsOn;
         cfg.OnSelectCommand = string.IsNullOrWhiteSpace(OnSelectCommandBox.Text) ? null : OnSelectCommandBox.Text.Trim();
 
-        if (LayoutCombo.SelectedItem is GalleryLayout layout) cfg.GalleryLayout = layout;
+        if (LayoutCombo.SelectedItem is OptionItem<GalleryLayout> layout) cfg.GalleryLayout = layout.Value;
+        if (BackdropCombo.SelectedItem is OptionItem<OverlayBackdrop> bd) cfg.Backdrop = bd.Value;
         cfg.NumberOfPictures = (int)Math.Round(VisibleTilesSlider.Value);
         cfg.Shear = ShearToggle.IsOn;
-        if (BackdropCombo.SelectedItem is OverlayBackdrop bd) cfg.Backdrop = bd;
         cfg.DimOpacity = Math.Round(DimOpacitySlider.Value, 2);
         cfg.ShowHints = HintsToggle.IsOn;
         cfg.LoopGallery = LoopGalleryToggle.IsOn;
 
-        if (AccentCombo.SelectedIndex >= 0 && AccentCombo.SelectedIndex < GladiusConfig.AccentPalettes.Count)
-            cfg.BorderColor = GladiusConfig.AccentPalettes[AccentCombo.SelectedIndex].Hex;
+        if (AccentCombo.SelectedItem is AccentPalette palette)
+            cfg.BorderColor = palette.Hex;
 
         cfg.ReduceMemoryWhenHidden = ReduceMemToggle.IsOn;
         cfg.ReduceCardShadows = ReduceShadowsToggle.IsOn;
@@ -153,24 +220,24 @@ public sealed partial class SettingsWindow : Window
         cfg.DontRepeatLayouts = DontRepeatLayoutsToggle.IsOn;
         cfg.FlatGalleryCards = FlatCardsToggle.IsOn;
 
-        if (TransitionCombo.SelectedItem is TransitionEffect fx) cfg.TransitionEffect = fx;
+        if (TransitionCombo.SelectedItem is OptionItem<TransitionEffect> fx) cfg.TransitionEffect = fx.Value;
         cfg.TransitionDurationSeconds = Math.Round(TransitionDurationSlider.Value, 1);
         TransitionDurationLabel.Text = $"{cfg.TransitionDurationSeconds:0.0}s";
 
-        if (RotationModeCombo.SelectedItem is RotationMode rm) cfg.RotationMode = rm;
+        if (RotationModeCombo.SelectedItem is OptionItem<RotationMode> rm) cfg.RotationMode = rm.Value;
         if (!double.IsNaN(RotationIntervalBox.Value))
             cfg.RotationIntervalMinutes = (int)Math.Clamp(RotationIntervalBox.Value, 1, 1440);
-        if (FitModeCombo.SelectedItem is WallpaperFitMode fm) cfg.FitMode = fm;
+        if (FitModeCombo.SelectedItem is OptionItem<WallpaperFitMode> fm) cfg.FitMode = fm.Value;
         cfg.RotateOnLogon = RotateOnLogonToggle.IsOn;
 
         cfg.SuppressHotkeysInFullscreen = SuppressFullscreenToggle.IsOn;
         cfg.RunAtStartup = RunAtStartupToggle.IsOn;
         cfg.StartMinimized = StartMinimizedToggle.IsOn;
         cfg.ShowTrayIcon = ShowTrayToggle.IsOn;
-        if (ThemeCombo.SelectedItem is AppThemeMode theme)
+        if (ThemeCombo.SelectedItem is OptionItem<AppThemeMode> theme)
         {
-            cfg.Theme = theme;
-            ApplyTheme(theme);
+            cfg.Theme = theme.Value;
+            ApplyTheme(theme.Value);
         }
         cfg.AutoCheckUpdates = AutoUpdateToggle.IsOn;
 
@@ -244,17 +311,17 @@ public sealed partial class SettingsWindow : Window
     {
         GalleryHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.Hotkey)
             ? "Off"
-            : (_hotkeys.GalleryHotkeyActive ? "Active" : "In use");
+            : (_hotkeys.GalleryHotkeyActive ? "Active" : "In use by another app");
 
         NextHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.NextHotkey)
             ? "Off"
-            : (_hotkeys.NextHotkeyActive ? "Active" : "In use");
+            : (_hotkeys.NextHotkeyActive ? "Active" : "In use by another app");
     }
 
     private void OnChooseFolderClicked(object sender, RoutedEventArgs e)
     {
         nint hwnd = WindowNative.GetWindowHandle(this);
-        string? picked = FolderPickerService.PickFolder(hwnd, "Choose your Gladius wallpapers folder");
+        string? picked = FolderPickerService.PickFolder(hwnd, "Choose your wallpaper folder");
         if (string.IsNullOrWhiteSpace(picked))
             return;
 
@@ -275,12 +342,12 @@ public sealed partial class SettingsWindow : Window
         string path = _config.Current.WallpaperPath;
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
         {
-            LibraryPathSummary.Text = "No valid folder selected.";
+            LibraryFolderCard.Description = "No folder selected yet. Gladius only reads your images and never moves or edits them.";
             return;
         }
 
         int count = _library.Scan(path, _config.Current.Recursive).Count;
-        LibraryPathSummary.Text = $"{path}  •  {count} wallpaper{(count == 1 ? "" : "s")}";
+        LibraryFolderCard.Description = $"{path} ({count} wallpaper{(count == 1 ? "" : "s")})";
     }
 
     private void OnOpenGalleryClicked(object sender, RoutedEventArgs e) => _openGallery();
@@ -292,13 +359,12 @@ public sealed partial class SettingsWindow : Window
     {
         IReadOnlyDictionary<LogSeverity, int> counts = _log.GetSeverityCounts();
         SeveritySummaryText.Text =
-            $"FATAL: {counts[LogSeverity.Fatal]}  •  ERROR: {counts[LogSeverity.Error]}  •  " +
-            $"WARN: {counts[LogSeverity.Warn]}  •  INFO: {counts[LogSeverity.Info]}  •  " +
-            $"DEBUG: {counts[LogSeverity.Debug]}  •  TRACE: {counts[LogSeverity.Trace]}";
+            $"Fatal: {counts[LogSeverity.Fatal]}  |  Errors: {counts[LogSeverity.Error]}  |  " +
+            $"Warnings: {counts[LogSeverity.Warn]}  |  Info: {counts[LogSeverity.Info]}";
 
         IReadOnlyList<DiagnosticEntry> entries = _log.Snapshot();
         DiagnosticsOutputBox.Text = string.Join(Environment.NewLine, entries.Reverse().Take(250)
-            .Select(e => $"[{e.Timestamp:HH:mm:ss}] [{e.Severity}] [{e.Category}/{e.EventName}] {e.Message}"));
+            .Select(e => $"[{e.Timestamp:HH:mm:ss}] [{e.Severity}] {e.Category}: {e.Message}"));
     }
 
     private void OnRefreshLogsClicked(object sender, RoutedEventArgs e) => RefreshDiagnosticsView();
@@ -328,19 +394,19 @@ public sealed partial class SettingsWindow : Window
     private async void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
-        UpdateStatusText.Text = "Checking GitHub releases...";
+        UpdateStatusText.Text = "Checking GitHub for updates...";
         try
         {
             _latestRelease = await _updates.CheckNowAsync(force: true);
             if (_latestRelease is null)
             {
-                UpdateStatusText.Text = "Could not reach GitHub.";
+                UpdateStatusText.Text = "Could not reach GitHub right now. Try again in a moment.";
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
                 ReleaseNotesButton.Visibility = Visibility.Collapsed;
             }
             else if (UpdateService.IsNewer(_latestRelease.TagName))
             {
-                UpdateStatusText.Text = $"Update available: {_latestRelease.TagName} (current: v{AppInfo.Version}).";
+                UpdateStatusText.Text = $"Version {_latestRelease.TagName} is available (you are on {AppInfo.Version}).";
                 InstallUpdateButton.Visibility = string.IsNullOrWhiteSpace(_latestRelease.InstallerDownloadUrl)
                     ? Visibility.Collapsed
                     : Visibility.Visible;
@@ -348,7 +414,7 @@ public sealed partial class SettingsWindow : Window
             }
             else
             {
-                UpdateStatusText.Text = $"Gladius v{AppInfo.Version} is up to date.";
+                UpdateStatusText.Text = $"You are on the latest version ({AppInfo.Version}).";
                 InstallUpdateButton.Visibility = Visibility.Collapsed;
                 ReleaseNotesButton.Visibility = string.IsNullOrWhiteSpace(_latestRelease.Body)
                     ? Visibility.Collapsed
@@ -376,13 +442,13 @@ public sealed partial class SettingsWindow : Window
         {
             Progress<double> progress = new(p => UpdateProgressBar.Value = p * 100.0);
             string setupPath = await _updates.DownloadAndVerifyInstallerAsync(_latestRelease, progress);
-            UpdateStatusText.Text = "Verified checksum. Launching installer...";
+            UpdateStatusText.Text = "Download verified. Starting the installer...";
             UpdateService.LaunchInstaller(setupPath);
             Application.Current.Exit();
         }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = $"Update failed: {ex.Message}";
+            UpdateStatusText.Text = $"Could not finish the update: {ex.Message}";
             InstallUpdateButton.IsEnabled = true;
             CheckUpdatesButton.IsEnabled = true;
             UpdateProgressBar.Visibility = Visibility.Collapsed;
@@ -396,13 +462,13 @@ public sealed partial class SettingsWindow : Window
 
         ContentDialog dialog = new()
         {
-            Title = $"Gladius {_latestRelease.TagName} — Release Notes",
+            Title = $"Gladius {_latestRelease.TagName} release notes",
             Content = new ScrollViewer
             {
                 MaxHeight = 360,
                 Content = new TextBlock
                 {
-                    Text = string.IsNullOrWhiteSpace(_latestRelease.Body) ? "No release notes provided." : _latestRelease.Body,
+                    Text = string.IsNullOrWhiteSpace(_latestRelease.Body) ? "No release notes were included for this version." : _latestRelease.Body,
                     TextWrapping = TextWrapping.Wrap
                 }
             },

@@ -67,7 +67,7 @@ internal sealed class TrayService : IDisposable
 
         _trayIcon = new TaskbarIcon
         {
-            ToolTipText = "Gladius — Wallpaper Switcher (Alt+W)",
+            ToolTipText = "Gladius (Alt+W)",
             ContextFlyout = menu,
             ContextMenuMode = ContextMenuMode.SecondWindow,
             NoLeftClickDelay = true
