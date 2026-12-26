@@ -73,13 +73,21 @@ internal sealed class DesktopTransitionService
                 foreach (TransitionLayerWindow win in windows)
                     win.RevealAndStart();
 
-                // Play the full GPU transition to 100%, then swap the desktop wallpaper instantly
-                // while holding the final frame so Windows never plays a second fade on top.
-                await Task.WhenAll(windows.Select(w => w.WaitForCompletionAsync()));
-                bool applied = await Task.Run(applyWallpaperUnderneath);
+                // Wait until frame 0 (old wallpaper) is painted and uncloaked so Explorer is fully covered.
+                await Task.WhenAll(windows.Select(w => w.WaitForFirstFrameAsync()));
 
-                // Brief hold lets Explorer commit the instant swap underneath before closing the overlay.
-                await Task.Delay(150);
+                // Apply the real Windows wallpaper underneath immediately while our GPU transition plays on top.
+                Stopwatch applyClock = Stopwatch.StartNew();
+                Task<bool> applyTask = Task.Run(applyWallpaperUnderneath);
+
+                await Task.WhenAll(windows.Select(w => w.WaitForCompletionAsync()));
+                bool applied = await applyTask;
+
+                // Windows 11 Explorer plays its own ~750ms fade after SetWallpaper; keep our 100% final
+                // frame covering the desktop until at least 950ms have elapsed so Explorer's fade is invisible.
+                int remainingMs = 950 - (int)applyClock.ElapsedMilliseconds;
+                if (remainingMs > 0)
+                    await Task.Delay(remainingMs);
 
                 foreach (TransitionLayerWindow win in windows)
                     win.SafeClose();
@@ -108,6 +116,7 @@ internal sealed class DesktopTransitionService
         private readonly CanvasAnimatedControl _canvas;
         private readonly Stopwatch _clock = new();
         private readonly TaskCompletionSource _deviceReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstFramePainted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         private nint _hwnd;
@@ -115,6 +124,7 @@ internal sealed class DesktopTransitionService
         private CanvasBitmap? _newBmp;
         private float _progress;
         private bool _started;
+        private bool _revealed;
 
         public TransitionLayerWindow(Win32.RECT bounds, nint workerW, TransitionEffect effect, TimeSpan duration, DiagnosticLogService log)
         {
@@ -199,9 +209,10 @@ internal sealed class DesktopTransitionService
             _started = true;
             _clock.Restart();
             _canvas.Paused = false;
-            Win32.SetCloaked(_hwnd, false);
+            // Uncloaking happens inside OnDraw right after frame 0 (_oldBmp) renders — zero black flash.
         }
 
+        public Task WaitForFirstFrameAsync() => _firstFramePainted.Task;
         public Task WaitForCompletionAsync() => _completed.Task;
 
         public void SafeClose()
@@ -235,6 +246,16 @@ internal sealed class DesktopTransitionService
         {
             if (_oldBmp is null || _newBmp is null)
                 return;
+
+            if (!_revealed)
+            {
+                _revealed = true;
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    Win32.SetCloaked(_hwnd, false);
+                    _firstFramePainted.TrySetResult();
+                });
+            }
 
             CanvasDrawingSession ds = args.DrawingSession;
             float w = (float)sender.Size.Width;
