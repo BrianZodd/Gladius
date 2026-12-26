@@ -180,6 +180,8 @@ public sealed partial class SettingsWindow : Window
 
         GalleryHotkeyBox.Text = cfg.Hotkey;
         NextHotkeyBox.Text = cfg.NextHotkey;
+        ToggleRotationHotkeyBox.Text = cfg.ToggleRotationHotkey;
+        CycleRotationModeHotkeyBox.Text = cfg.CycleRotationModeHotkey;
         SuppressFullscreenToggle.IsOn = cfg.SuppressHotkeysInFullscreen;
         UpdateHotkeyStatusBadges();
 
@@ -224,7 +226,12 @@ public sealed partial class SettingsWindow : Window
         cfg.TransitionDurationSeconds = Math.Round(TransitionDurationSlider.Value, 1);
         TransitionDurationLabel.Text = $"{cfg.TransitionDurationSeconds:0.0}s";
 
-        if (RotationModeCombo.SelectedItem is OptionItem<RotationMode> rm) cfg.RotationMode = rm.Value;
+        if (RotationModeCombo.SelectedItem is OptionItem<RotationMode> rm)
+        {
+            cfg.RotationMode = rm.Value;
+            if (rm.Value != RotationMode.Off)
+                cfg.LastActiveRotationMode = rm.Value;
+        }
         if (!double.IsNaN(RotationIntervalBox.Value))
             cfg.RotationIntervalMinutes = (int)Math.Clamp(RotationIntervalBox.Value, 1, 1440);
         if (FitModeCombo.SelectedItem is OptionItem<WallpaperFitMode> fm) cfg.FitMode = fm.Value;
@@ -303,6 +310,24 @@ public sealed partial class SettingsWindow : Window
             NextHotkeyBox.Text = parsedN.Canonical;
         }
 
+        string trText = ToggleRotationHotkeyBox.Text.Trim();
+        if (HotkeyParser.IsOff(trText))
+            cfg.ToggleRotationHotkey = AppInfo.HotkeyOff;
+        else if (HotkeyParser.Parse(trText) is { } parsedTr)
+        {
+            cfg.ToggleRotationHotkey = parsedTr.Canonical;
+            ToggleRotationHotkeyBox.Text = parsedTr.Canonical;
+        }
+
+        string crText = CycleRotationModeHotkeyBox.Text.Trim();
+        if (HotkeyParser.IsOff(crText))
+            cfg.CycleRotationModeHotkey = AppInfo.HotkeyOff;
+        else if (HotkeyParser.Parse(crText) is { } parsedCr)
+        {
+            cfg.CycleRotationModeHotkey = parsedCr.Canonical;
+            CycleRotationModeHotkeyBox.Text = parsedCr.Canonical;
+        }
+
         _config.Save(cfg);
         UpdateHotkeyStatusBadges();
     }
@@ -316,6 +341,14 @@ public sealed partial class SettingsWindow : Window
         NextHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.NextHotkey)
             ? "Off"
             : (_hotkeys.NextHotkeyActive ? "Active" : "In use by another app");
+
+        ToggleRotationHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.ToggleRotationHotkey)
+            ? "Off"
+            : (_hotkeys.ToggleRotationHotkeyActive ? "Active" : "In use by another app");
+
+        CycleRotationModeHotkeyStatus.Text = HotkeyParser.IsOff(_config.Current.CycleRotationModeHotkey)
+            ? "Off"
+            : (_hotkeys.CycleRotationModeHotkeyActive ? "Active" : "In use by another app");
     }
 
     private void OnChooseFolderClicked(object sender, RoutedEventArgs e)

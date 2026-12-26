@@ -10,7 +10,9 @@
             x:Name="NavView"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
-            PaneDisplayMode="Left"
+            PaneDisplayMode="Auto"
+            CompactModeThresholdWidth="640"
+            ExpandedModeThresholdWidth="960"
             OpenPaneLength="220"
             SelectionChanged="OnNavSelectionChanged">
 
@@ -54,8 +56,11 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
-            <ScrollViewer Padding="32,24,32,32">
-                <Grid MaxWidth="860" HorizontalAlignment="Stretch">
+            <ScrollViewer Padding="24,20,24,28"
+                          HorizontalScrollMode="Disabled"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <Grid MaxWidth="960" HorizontalAlignment="Stretch">
 
                     <!-- LIBRARY -->
                     <StackPanel x:Name="LibrarySection" Spacing="6" Visibility="Visible">
@@ -80,7 +85,7 @@
                         <controls:SettingsCard Header="Include subfolders"
                                                Description="Also look for wallpapers inside folders within your main folder.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8F4;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="RecursiveToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="RecursiveToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="Custom command (optional)"
@@ -127,19 +132,19 @@
                         <controls:SettingsCard Header="Slanted tiles"
                                                Description="Tilt wallpapers into leaning parallelograms in the strip layout.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE745;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="ShearToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="ShearToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="Loop around"
                                                Description="Wrap back to the first wallpaper after reaching the end of the list.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EE;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="LoopGalleryToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="LoopGalleryToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="On-screen hints"
                                                Description="Show shortcut hints at the bottom of the screen while browsing.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE946;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="HintsToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="HintsToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsExpander Header="Advanced options"
@@ -147,25 +152,25 @@
                             <controls:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE9E9;" /></controls:SettingsExpander.HeaderIcon>
                             <controls:SettingsExpander.Items>
                                 <controls:SettingsCard Header="Free memory when closed" Description="Releases cached previews after you close the gallery.">
-                                    <ToggleSwitch x:Name="ReduceMemToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="ReduceMemToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard Header="Lighter card shadows" Description="Uses simpler shadows behind wallpaper cards.">
-                                    <ToggleSwitch x:Name="ReduceShadowsToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="ReduceShadowsToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard Header="Limit visible neighbors" Description="Shows fewer surrounding cards in Carousel, Depth, and Fan layouts.">
-                                    <ToggleSwitch x:Name="LimitCardsToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="LimitCardsToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard Header="Keep full Fan layout" Description="Shows all Fan cards even when the neighbor limit is on.">
-                                    <ToggleSwitch x:Name="ExcludeFanToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="ExcludeFanToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard Header="Skip Grid in Random mode" Description="Only pick from strip and 3D layouts when using Random.">
-                                    <ToggleSwitch x:Name="ExcludeGridToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="ExcludeGridToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard Header="Do not repeat Random layouts" Description="Cycle through every layout once before picking the same one again.">
-                                    <ToggleSwitch x:Name="DontRepeatLayoutsToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="DontRepeatLayoutsToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                                 <controls:SettingsCard Header="Flat cards" Description="Turns off card tilting and slanting across all layouts.">
-                                    <ToggleSwitch x:Name="FlatCardsToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                                    <ToggleSwitch x:Name="FlatCardsToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                                 </controls:SettingsCard>
                             </controls:SettingsExpander.Items>
                         </controls:SettingsExpander>
@@ -221,7 +226,7 @@
                         <controls:SettingsCard Header="Switch wallpaper at sign-in"
                                                Description="Automatically apply a fresh wallpaper when Windows starts.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7E8;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="RotateOnLogonToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="RotateOnLogonToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
                     </StackPanel>
 
@@ -247,10 +252,28 @@
                             </StackPanel>
                         </controls:SettingsCard>
 
+                        <controls:SettingsCard Header="Toggle automatic rotation"
+                                               Description="Turn scheduled wallpaper rotation on or off from anywhere. Type off to disable.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="ToggleRotationHotkeyBox" Width="150" LostFocus="OnHotkeyBoxLostFocus" />
+                                <TextBlock x:Name="ToggleRotationHotkeyStatus" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Switch rotation mode"
+                                               Description="Cycle between No Repeats, Shuffle, and In Order. Type off to disable.">
+                            <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B1;" /></controls:SettingsCard.HeaderIcon>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBox x:Name="CycleRotationModeHotkeyBox" Width="150" LostFocus="OnHotkeyBoxLostFocus" />
+                                <TextBlock x:Name="CycleRotationModeHotkeyStatus" VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
                         <controls:SettingsCard Header="Pause shortcuts in fullscreen apps"
                                                Description="Turn off hotkeys while a fullscreen game or video is active, while keeping them working over normal windows.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7FC;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="SuppressFullscreenToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="SuppressFullscreenToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
                     </StackPanel>
 
@@ -261,19 +284,19 @@
                         <controls:SettingsCard Header="Start with Windows"
                                                Description="Launch Gladius automatically when you sign in to Windows.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7E8;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="RunAtStartupToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="RunAtStartupToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="Start minimized"
                                                Description="Open quietly in the system tray instead of showing this window.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE921;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="StartMinimizedToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="StartMinimizedToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="System tray icon"
                                                Description="Keep the Gladius icon visible in the taskbar notification area.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE91C;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="ShowTrayToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="ShowTrayToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
 
                         <controls:SettingsCard Header="App theme"
@@ -285,7 +308,7 @@
                         <controls:SettingsCard Header="Check for updates automatically"
                                                Description="Look for new releases on GitHub once a day in the background.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE895;" /></controls:SettingsCard.HeaderIcon>
-                            <ToggleSwitch x:Name="AutoUpdateToggle" OnContent="On" OffContent="Off" Toggled="OnSettingChanged" />
+                            <ToggleSwitch x:Name="AutoUpdateToggle" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnSettingChanged" />
                         </controls:SettingsCard>
                     </StackPanel>
 
@@ -298,7 +321,7 @@
                             <Button Content="Copy Logs" Click="OnCopyLogsClicked" />
                             <Button Content="Open Log Folder" Click="OnOpenLogsFolderClicked" />
                             <Button Content="Clear View" Click="OnClearLogsClicked" />
-                            <ToggleSwitch x:Name="DeepTracingToggle" Header="Detailed logging" Margin="12,-8,0,0" OnContent="On" OffContent="Off" Toggled="OnDeepTracingToggled" />
+                            <ToggleSwitch x:Name="DeepTracingToggle" Header="Detailed logging" Margin="12,-8,0,0" OnContent="On" OffContent="Off" MinWidth="0" Toggled="OnDeepTracingToggled" />
                         </StackPanel>
 
                         <TextBlock x:Name="SeveritySummaryText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

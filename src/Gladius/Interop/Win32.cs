@@ -216,6 +216,114 @@ internal static class Win32
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(nint hwnd);
 
+    [DllImport("user32.dll")]
+    public static extern nint GetDC(nint hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern int ReleaseDC(nint hWnd, nint hDC);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateCompatibleDC(nint hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteDC(nint hdc);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateCompatibleBitmap(nint hdc, int nWidth, int nHeight);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint SelectObject(nint hdc, nint hgdiobj);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool DeleteObject(nint hObject);
+
+    [DllImport("gdi32.dll")]
+    public static extern bool BitBlt(nint hdcDest, int nXDest, int nYDest, int nWidth, int nHeight,
+        nint hdcSrc, int nXSrc, int nYSrc, uint dwRop);
+
+    [DllImport("gdi32.dll")]
+    public static extern int GetDIBits(nint hdc, nint hbmp, uint uStartScan, uint cScanLines,
+        [Out] byte[] lpvBits, ref BITMAPINFO lpbi, uint uUsage);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFOHEADER
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFO
+    {
+        public BITMAPINFOHEADER bmiHeader;
+        public uint bmiColors;
+    }
+
+    private const uint SRCCOPY = 0x00CC0020;
+
+    public static byte[]? CaptureScreenBgra(RECT bounds)
+    {
+        int w = bounds.Width;
+        int h = bounds.Height;
+        if (w <= 0 || h <= 0)
+            return null;
+
+        nint screenDc = GetDC(nint.Zero);
+        if (screenDc == nint.Zero)
+            return null;
+
+        nint memDc = nint.Zero;
+        nint hBmp = nint.Zero;
+        nint oldBmp = nint.Zero;
+        try
+        {
+            memDc = CreateCompatibleDC(screenDc);
+            hBmp = CreateCompatibleBitmap(screenDc, w, h);
+            oldBmp = SelectObject(memDc, hBmp);
+            if (!BitBlt(memDc, 0, 0, w, h, screenDc, bounds.Left, bounds.Top, SRCCOPY))
+                return null;
+
+            BITMAPINFO bmi = new()
+            {
+                bmiHeader = new BITMAPINFOHEADER
+                {
+                    biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                    biWidth = w,
+                    biHeight = -h, // top-down DIB
+                    biPlanes = 1,
+                    biBitCount = 32,
+                    biCompression = 0 // BI_RGB
+                }
+            };
+
+            byte[] pixels = new byte[w * h * 4];
+            if (GetDIBits(memDc, hBmp, 0, (uint)h, pixels, ref bmi, 0) == 0)
+                return null;
+
+            // Ensure alpha channel is 255 for all captured desktop pixels.
+            for (int i = 3; i < pixels.Length; i += 4)
+                pixels[i] = 255;
+
+            return pixels;
+        }
+        finally
+        {
+            if (oldBmp != nint.Zero && memDc != nint.Zero) SelectObject(memDc, oldBmp);
+            if (hBmp != nint.Zero) DeleteObject(hBmp);
+            if (memDc != nint.Zero) DeleteDC(memDc);
+            ReleaseDC(nint.Zero, screenDc);
+        }
+    }
+
     public static void SetToolWindow(nint hwnd)
     {
         // WS_EX_TOOLWINDOW keeps komorebi and other tiling WMs from managing the overlay.
@@ -269,6 +377,16 @@ internal static class Win32
         // Ask Progman to split its background layer into a WorkerW behind desktop icons.
         SendMessageTimeoutW(progman, WM_SPAWN_WORKERW, 0xD, 0x1, SMTO_NORMAL, 1000, out _);
 
+        // Windows 11 24H2+ (build 26100+): SHELLDLL_DefView and WorkerW are direct children of Progman.
+        nint defViewInProgman = FindWindowExW(progman, nint.Zero, "SHELLDLL_DefView", null);
+        if (defViewInProgman != nint.Zero)
+        {
+            nint childWorker = FindWindowExW(progman, nint.Zero, "WorkerW", null);
+            if (childWorker != nint.Zero)
+                return childWorker;
+        }
+
+        // Windows 10 / Windows 11 23H2: WorkerW is a top-level sibling after the WorkerW owning SHELLDLL_DefView.
         nint workerW = nint.Zero;
         EnumWindows((hwnd, _) =>
         {

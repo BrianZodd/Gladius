@@ -170,6 +170,9 @@ public sealed class GladiusConfig
     [JsonPropertyName("rotation_mode")]
     public RotationMode RotationMode { get; set; } = RotationMode.Off;
 
+    [JsonPropertyName("last_active_rotation_mode")]
+    public RotationMode LastActiveRotationMode { get; set; } = RotationMode.NoRepeats;
+
     [JsonPropertyName("rotation_interval_minutes")]
     public int RotationIntervalMinutes { get; set; } = 30;
 
@@ -182,6 +185,12 @@ public sealed class GladiusConfig
 
     [JsonPropertyName("next_hotkey")]
     public string NextHotkey { get; set; } = AppInfo.DefaultNextHotkey;
+
+    [JsonPropertyName("toggle_rotation_hotkey")]
+    public string ToggleRotationHotkey { get; set; } = AppInfo.DefaultToggleRotationHotkey;
+
+    [JsonPropertyName("cycle_rotation_mode_hotkey")]
+    public string CycleRotationModeHotkey { get; set; } = AppInfo.DefaultCycleRotationModeHotkey;
 
     [JsonPropertyName("suppress_hotkeys_in_fullscreen")]
     public bool SuppressHotkeysInFullscreen { get; set; } = true;
@@ -220,6 +229,15 @@ public sealed class GladiusConfig
 
         if (string.IsNullOrWhiteSpace(NextHotkey))
             NextHotkey = AppInfo.DefaultNextHotkey;
+
+        if (string.IsNullOrWhiteSpace(ToggleRotationHotkey))
+            ToggleRotationHotkey = AppInfo.DefaultToggleRotationHotkey;
+
+        if (string.IsNullOrWhiteSpace(CycleRotationModeHotkey))
+            CycleRotationModeHotkey = AppInfo.DefaultCycleRotationModeHotkey;
+
+        if (LastActiveRotationMode == RotationMode.Off)
+            LastActiveRotationMode = RotationMode.NoRepeats;
 
         if (!string.IsNullOrWhiteSpace(WallpaperPath))
             WallpaperPath = WallpaperPath.Trim();

@@ -105,6 +105,8 @@ public partial class App : Application
         HotkeyService = new GlobalHotkeyService(LogService);
         HotkeyService.GalleryHotkeyPressed += () => _dispatcher!.TryEnqueue(ToggleGallery);
         HotkeyService.NextHotkeyPressed += () => _dispatcher!.TryEnqueue(() => _ = WallpaperService.ApplyNextWallpaperAsync());
+        HotkeyService.ToggleRotationHotkeyPressed += () => _dispatcher!.TryEnqueue(ToggleAutomaticRotation);
+        HotkeyService.CycleRotationModeHotkeyPressed += () => _dispatcher!.TryEnqueue(CycleRotationMode);
         HotkeyService.Configure(cfg);
 
         TrayService = new TrayService();
@@ -146,6 +148,39 @@ public partial class App : Application
         };
 
         LogService.Info("App", "startup", $"Gladius {AppInfo.Version} started.", "ok");
+    }
+
+    internal void ToggleAutomaticRotation()
+    {
+        GladiusConfig cfg = ConfigService.Current;
+        if (cfg.RotationMode == RotationMode.Off)
+        {
+            cfg.RotationMode = cfg.LastActiveRotationMode == RotationMode.Off
+                ? RotationMode.NoRepeats
+                : cfg.LastActiveRotationMode;
+        }
+        else
+        {
+            cfg.LastActiveRotationMode = cfg.RotationMode;
+            cfg.RotationMode = RotationMode.Off;
+        }
+        ConfigService.Save(cfg);
+        LogService.Info("Rotation", "toggle", $"Automatic rotation set to {cfg.RotationMode}.", "ok");
+    }
+
+    internal void CycleRotationMode()
+    {
+        GladiusConfig cfg = ConfigService.Current;
+        RotationMode next = cfg.RotationMode switch
+        {
+            RotationMode.NoRepeats => RotationMode.Shuffle,
+            RotationMode.Shuffle => RotationMode.InOrder,
+            _ => RotationMode.NoRepeats
+        };
+        cfg.RotationMode = next;
+        cfg.LastActiveRotationMode = next;
+        ConfigService.Save(cfg);
+        LogService.Info("Rotation", "cycle_mode", $"Rotation mode switched to {next}.", "ok");
     }
 
     internal void ToggleGallery()

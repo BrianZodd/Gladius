@@ -8,6 +8,8 @@ internal sealed class GlobalHotkeyService : IDisposable
 {
     private const int GalleryHotkeyId = 1;
     private const int NextHotkeyId = 2;
+    private const int ToggleRotationHotkeyId = 3;
+    private const int CycleRotationModeHotkeyId = 4;
     private const uint WM_APP_REBIND = 0x8001;
     private const uint WM_APP_QUIT = 0x8002;
 
@@ -20,15 +22,21 @@ internal sealed class GlobalHotkeyService : IDisposable
     private nint _hwnd;
     private ParsedHotkey? _galleryHotkey;
     private ParsedHotkey? _nextHotkey;
+    private ParsedHotkey? _toggleRotationHotkey;
+    private ParsedHotkey? _cycleRotationModeHotkey;
     private bool _suppressInFullscreen = true;
     private bool _currentlySuppressed;
     private bool _disposed;
 
     public bool GalleryHotkeyActive { get; private set; }
     public bool NextHotkeyActive { get; private set; }
+    public bool ToggleRotationHotkeyActive { get; private set; }
+    public bool CycleRotationModeHotkeyActive { get; private set; }
 
     public event Action? GalleryHotkeyPressed;
     public event Action? NextHotkeyPressed;
+    public event Action? ToggleRotationHotkeyPressed;
+    public event Action? CycleRotationModeHotkeyPressed;
 
     public GlobalHotkeyService(DiagnosticLogService log)
     {
@@ -50,6 +58,8 @@ internal sealed class GlobalHotkeyService : IDisposable
         {
             _galleryHotkey = HotkeyParser.Parse(cfg.Hotkey);
             _nextHotkey = HotkeyParser.Parse(cfg.NextHotkey);
+            _toggleRotationHotkey = HotkeyParser.Parse(cfg.ToggleRotationHotkey);
+            _cycleRotationModeHotkey = HotkeyParser.Parse(cfg.CycleRotationModeHotkey);
             _suppressInFullscreen = cfg.SuppressHotkeysInFullscreen;
         }
 
@@ -102,11 +112,25 @@ internal sealed class GlobalHotkeyService : IDisposable
             if (msg.message == Win32.WM_HOTKEY)
             {
                 int id = (int)msg.wParam;
-                _log.Info("Hotkeys", "pressed", id == GalleryHotkeyId ? "Gallery hotkey pressed." : "Next-wallpaper hotkey pressed.", "ok");
-                if (id == GalleryHotkeyId)
-                    GalleryHotkeyPressed?.Invoke();
-                else if (id == NextHotkeyId)
-                    NextHotkeyPressed?.Invoke();
+                switch (id)
+                {
+                    case GalleryHotkeyId:
+                        _log.Info("Hotkeys", "pressed", "Gallery hotkey pressed.", "ok");
+                        GalleryHotkeyPressed?.Invoke();
+                        break;
+                    case NextHotkeyId:
+                        _log.Info("Hotkeys", "pressed", "Next-wallpaper hotkey pressed.", "ok");
+                        NextHotkeyPressed?.Invoke();
+                        break;
+                    case ToggleRotationHotkeyId:
+                        _log.Info("Hotkeys", "pressed", "Toggle-rotation hotkey pressed.", "ok");
+                        ToggleRotationHotkeyPressed?.Invoke();
+                        break;
+                    case CycleRotationModeHotkeyId:
+                        _log.Info("Hotkeys", "pressed", "Cycle-rotation-mode hotkey pressed.", "ok");
+                        CycleRotationModeHotkeyPressed?.Invoke();
+                        break;
+                }
             }
         }
 
@@ -121,45 +145,45 @@ internal sealed class GlobalHotkeyService : IDisposable
 
         ParsedHotkey? gallery;
         ParsedHotkey? next;
+        ParsedHotkey? toggleRot;
+        ParsedHotkey? cycleRot;
         bool suppressed;
         lock (_stateLock)
         {
             gallery = _galleryHotkey;
             next = _nextHotkey;
+            toggleRot = _toggleRotationHotkey;
+            cycleRot = _cycleRotationModeHotkey;
             suppressed = _currentlySuppressed;
         }
 
         if (suppressed)
         {
-            _log.Info("Hotkeys", "suppressed", "Global hotkeys temporarily suppressed while fullscreen app is active.", "suppressed");
+            _log.Info("Hotkeys", "suppressed", "Global hotkeys temporarily paused while a fullscreen app is active.", "suppressed");
             GalleryHotkeyActive = gallery is not null;
             NextHotkeyActive = next is not null;
+            ToggleRotationHotkeyActive = toggleRot is not null;
+            CycleRotationModeHotkeyActive = cycleRot is not null;
             return;
         }
 
-        if (gallery is not null)
-        {
-            GalleryHotkeyActive = Win32.RegisterHotKey(_hwnd, GalleryHotkeyId, gallery.Modifiers, gallery.VirtualKey);
-            if (GalleryHotkeyActive)
-                _log.Info("Hotkeys", "registered", $"Gallery hotkey {gallery.Canonical} registered.", "ok");
-            else
-                _log.Warn("Hotkeys", "register_conflict", $"Gallery hotkey {gallery.Canonical} is already in use by another app.");
-        }
-        else
-        {
-            GalleryHotkeyActive = false;
-        }
+        GalleryHotkeyActive = RegisterOne(GalleryHotkeyId, gallery, "Gallery");
+        NextHotkeyActive = RegisterOne(NextHotkeyId, next, "Next wallpaper");
+        ToggleRotationHotkeyActive = RegisterOne(ToggleRotationHotkeyId, toggleRot, "Toggle rotation");
+        CycleRotationModeHotkeyActive = RegisterOne(CycleRotationModeHotkeyId, cycleRot, "Cycle rotation mode");
+    }
 
-        if (next is not null)
-        {
-            NextHotkeyActive = Win32.RegisterHotKey(_hwnd, NextHotkeyId, next.Modifiers, next.VirtualKey);
-            if (!NextHotkeyActive)
-                _log.Warn("Hotkeys", "register_conflict", $"Next-wallpaper hotkey {next.Canonical} is already in use by another app.");
-        }
+    private bool RegisterOne(int id, ParsedHotkey? hk, string label)
+    {
+        if (hk is null)
+            return false;
+
+        bool ok = Win32.RegisterHotKey(_hwnd, id, hk.Modifiers, hk.VirtualKey);
+        if (ok)
+            _log.Info("Hotkeys", "registered", $"{label} hotkey {hk.Canonical} registered.", "ok");
         else
-        {
-            NextHotkeyActive = false;
-        }
+            _log.Warn("Hotkeys", "register_conflict", $"{label} hotkey {hk.Canonical} is already in use by another app.");
+        return ok;
     }
 
     private void UnregisterAll()
@@ -168,6 +192,8 @@ internal sealed class GlobalHotkeyService : IDisposable
             return;
         Win32.UnregisterHotKey(_hwnd, GalleryHotkeyId);
         Win32.UnregisterHotKey(_hwnd, NextHotkeyId);
+        Win32.UnregisterHotKey(_hwnd, ToggleRotationHotkeyId);
+        Win32.UnregisterHotKey(_hwnd, CycleRotationModeHotkeyId);
     }
 
     public void Dispose()

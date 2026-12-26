@@ -5,6 +5,7 @@ using Gladius.Core.Services;
 using Gladius.Interop;
 using Gladius.Services;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.UI;
 using Microsoft.Graphics.Canvas.UI.Xaml;
@@ -16,6 +17,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.Graphics;
+using Windows.Graphics.DirectX;
 using Windows.System;
 using Windows.UI;
 using WinRT.Interop;
@@ -35,9 +37,34 @@ public sealed partial class GalleryOverlayWindow : Window
     private readonly LayoutEngine _layoutEngine = new();
     private readonly Action _openSettingsRequested;
 
+    private static readonly TransitionEffect[] AllTransitions =
+    [
+        TransitionEffect.CircleReveal,
+        TransitionEffect.Crossfade,
+        TransitionEffect.WipeLeft,
+        TransitionEffect.WipeRight,
+        TransitionEffect.WipeUp,
+        TransitionEffect.WipeDown,
+        TransitionEffect.DiagonalWipe,
+        TransitionEffect.Blinds,
+        TransitionEffect.Dissolve,
+        TransitionEffect.ZoomIn,
+        TransitionEffect.ZoomOut,
+        TransitionEffect.SlidePush,
+        TransitionEffect.CurtainSplit,
+        TransitionEffect.DiamondIris,
+        TransitionEffect.ScanlineGlitch,
+        TransitionEffect.NativeFade,
+        TransitionEffect.None
+    ];
+
     private readonly ConcurrentDictionary<string, CanvasBitmap> _bitmaps = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _loadingKeys = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, AnimatedCardState> _animatedCards = [];
+    private CanvasBitmap? _screenBackdrop;
+    private byte[]? _pendingScreenPixels;
+    private int _pendingScreenW;
+    private int _pendingScreenH;
 
     private sealed class AnimatedCardState
     {
@@ -134,7 +161,13 @@ public sealed partial class GalleryOverlayWindow : Window
         _activeLayout = _layoutEngine.ResolveLayout(cfg);
         _selectedIndex = LibraryService.FindActiveWallpaperIndex(_items, _wallpaper.GetCurrentWallpaper());
 
+        // Capture the live screen behind the active monitor BEFORE showing the overlay
+        // so Win2D can render silky GPU-blurred Acrylic/Mica/MicaAlt/Dim/None with smooth blur-in animation.
         Win32.RECT mon = Win32.GetActiveMonitorBounds();
+        _pendingScreenPixels = Win32.CaptureScreenBgra(mon);
+        _pendingScreenW = mon.Width;
+        _pendingScreenH = mon.Height;
+
         _appWindow?.MoveAndResize(new RectInt32(mon.Left, mon.Top, mon.Width, mon.Height));
         _appWindow?.Show();
 
@@ -187,17 +220,9 @@ public sealed partial class GalleryOverlayWindow : Window
 
     private void ApplyBackdrop()
     {
-        GladiusConfig cfg = _config.Current;
-        byte dimAlpha = (byte)Math.Clamp((int)(cfg.DimOpacity * 255), 0, 255);
-        SystemBackdrop = cfg.Backdrop switch
-        {
-            OverlayBackdrop.Acrylic => new ActiveAcrylicBackdrop(),
-            OverlayBackdrop.Mica => new ActiveMicaBackdrop(MicaKind.Base),
-            OverlayBackdrop.MicaAlt => new ActiveMicaBackdrop(MicaKind.BaseAlt),
-            OverlayBackdrop.Dim => new TransparentTintBackdrop(Color.FromArgb(dimAlpha, 0, 0, 0)),
-            OverlayBackdrop.None => new TransparentTintBackdrop(Color.FromArgb(0, 0, 0, 0)),
-            _ => new ActiveAcrylicBackdrop()
-        };
+        // All 5 backdrops (Acrylic, Mica, MicaAlt, Dim, None) render directly in GPU Win2D
+        // over the captured live desktop so blur smoothly animates in/out with zero DWM flicker.
+        SystemBackdrop = null;
     }
 
     private void CheckPendingUpdateBadge()
@@ -265,6 +290,8 @@ public sealed partial class GalleryOverlayWindow : Window
         }
         _bitmaps.Clear();
         _loadingKeys.Clear();
+        _screenBackdrop?.Dispose();
+        _screenBackdrop = null;
     }
 
     private void OnCanvasCreateResources(CanvasAnimatedControl sender, CanvasCreateResourcesEventArgs args)
@@ -353,6 +380,23 @@ public sealed partial class GalleryOverlayWindow : Window
         float h = (float)sender.Size.Height;
         GladiusConfig cfg = _config.Current;
 
+        float invVis = 1f - _visibilityProgress;
+        float visEase = _isDismissing
+            ? _visibilityProgress * _visibilityProgress
+            : 1f - invVis * invVis * invVis;
+
+        // Upload freshly captured desktop pixels to GPU on the first draw frame.
+        if (_pendingScreenPixels is not null && _pendingScreenW > 0 && _pendingScreenH > 0)
+        {
+            _screenBackdrop?.Dispose();
+            _screenBackdrop = CanvasBitmap.CreateFromBytes(
+                sender, _pendingScreenPixels, _pendingScreenW, _pendingScreenH,
+                DirectXPixelFormat.B8G8R8A8UIntNormalized);
+            _pendingScreenPixels = null;
+        }
+
+        DrawLiveBackdrop(ds, w, h, cfg, visEase);
+
         if (_items.Count == 0)
             return;
 
@@ -361,11 +405,6 @@ public sealed partial class GalleryOverlayWindow : Window
         _lastFrame = frame;
 
         Color accent = ParseColor(cfg.BorderColor, Color.FromArgb(255, 205, 0, 0));
-
-        float invVis = 1f - _visibilityProgress;
-        float visEase = _isDismissing
-            ? _visibilityProgress * _visibilityProgress
-            : 1f - invVis * invVis * invVis;
         float entryScale = 0.93f + 0.07f * visEase;
 
         foreach (LayoutCardFrame target in frame.Cards)
@@ -388,6 +427,78 @@ public sealed partial class GalleryOverlayWindow : Window
                 glow = s.SelectionGlow * visEase;
             }
             DrawCard(ds, renderCard, _items[target.Index], accent, glow, cfg);
+        }
+    }
+
+    private void DrawLiveBackdrop(CanvasDrawingSession ds, float w, float h, GladiusConfig cfg, float visEase)
+    {
+        Rect full = new(0, 0, w, h);
+        if (_screenBackdrop is null)
+        {
+            byte fallbackAlpha = (byte)(cfg.DimOpacity * 255f * visEase);
+            ds.FillRectangle(full, Color.FromArgb(fallbackAlpha, 12, 12, 16));
+            return;
+        }
+
+        switch (cfg.Backdrop)
+        {
+            case OverlayBackdrop.Acrylic:
+            {
+                float blur = 26f * visEase;
+                if (blur > 0.4f)
+                {
+                    using GaussianBlurEffect fx = new()
+                    {
+                        Source = _screenBackdrop,
+                        BlurAmount = blur,
+                        BorderMode = EffectBorderMode.Hard
+                    };
+                    ds.DrawImage(fx, full, _screenBackdrop.Bounds);
+                }
+                else
+                {
+                    ds.DrawImage(_screenBackdrop, full);
+                }
+                ds.FillRectangle(full, Color.FromArgb((byte)(76 * visEase), 16, 16, 22));
+                break;
+            }
+
+            case OverlayBackdrop.Mica:
+            {
+                float blur = 60f * visEase;
+                using GaussianBlurEffect fx = new()
+                {
+                    Source = _screenBackdrop,
+                    BlurAmount = MathF.Max(0.1f, blur),
+                    BorderMode = EffectBorderMode.Hard
+                };
+                ds.DrawImage(fx, full, _screenBackdrop.Bounds);
+                ds.FillRectangle(full, Color.FromArgb((byte)(162 * visEase), 24, 24, 30));
+                break;
+            }
+
+            case OverlayBackdrop.MicaAlt:
+            {
+                float blur = 64f * visEase;
+                using GaussianBlurEffect fx = new()
+                {
+                    Source = _screenBackdrop,
+                    BlurAmount = MathF.Max(0.1f, blur),
+                    BorderMode = EffectBorderMode.Hard
+                };
+                ds.DrawImage(fx, full, _screenBackdrop.Bounds);
+                ds.FillRectangle(full, Color.FromArgb((byte)(204 * visEase), 16, 16, 22));
+                break;
+            }
+
+            case OverlayBackdrop.Dim:
+                ds.DrawImage(_screenBackdrop, full);
+                ds.FillRectangle(full, Color.FromArgb((byte)(cfg.DimOpacity * 255f * visEase), 0, 0, 0));
+                break;
+
+            case OverlayBackdrop.None:
+                ds.DrawImage(_screenBackdrop, full);
+                break;
         }
     }
 
@@ -530,6 +641,11 @@ public sealed partial class GalleryOverlayWindow : Window
                 e.Handled = true;
                 break;
 
+            case VirtualKey.T:
+                CycleTransitionEffect(shift ? -1 : 1);
+                e.Handled = true;
+                break;
+
             case VirtualKey.R:
                 ReloadLibrary();
                 e.Handled = true;
@@ -560,18 +676,11 @@ public sealed partial class GalleryOverlayWindow : Window
             return;
 
         int delta = e.GetCurrentPoint(RootGrid).Properties.MouseWheelDelta;
-        if (_activeLayout == GalleryLayout.Grid && _lastFrame is not null)
-        {
-            _targetScrollY = Math.Clamp(_targetScrollY - delta * 1.4f, 0f, _lastFrame.MaxScrollY);
-        }
-        else if (_activeLayout == GalleryLayout.ShearedStrip && _lastFrame is not null && _lastFrame.MaxScrollX > 0f)
-        {
-            _targetScrollX = Math.Clamp(_targetScrollX - delta * 1.8f, 0f, _lastFrame.MaxScrollX);
-        }
-        else
-        {
-            MoveSelection(delta > 0 ? -1 : 1);
-        }
+        if (delta == 0)
+            return;
+
+        // Scrolling the mouse wheel selects wallpapers smoothly in every layout, including Grid.
+        MoveSelection(delta > 0 ? -1 : 1);
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -673,7 +782,29 @@ public sealed partial class GalleryOverlayWindow : Window
     private void RecenterScroll()
     {
         float w = (float)Math.Max(1, GalleryCanvas.Size.Width);
+        float h = (float)Math.Max(1, GalleryCanvas.Size.Height);
         _targetScrollX = LayoutEngine.ComputeTargetScrollX(_activeLayout, _items.Count, _selectedIndex, w, _config.Current);
+
+        if (_activeLayout == GalleryLayout.Grid && _lastFrame is not null && _lastFrame.MaxScrollY > 0f)
+        {
+            int cols = Math.Max(1, _lastFrame.GridColumns);
+            int row = _selectedIndex / cols;
+            float marginX = Math.Max(48f, w * 0.06f);
+            float cardW = (Math.Max(200f, w - marginX * 2f) - 18f * (cols - 1)) / cols;
+            float rowStep = cardW * 9f / 16f + 18f;
+            float targetY = 72f + row * rowStep - h * 0.35f;
+            _targetScrollY = Math.Clamp(targetY, 0f, _lastFrame.MaxScrollY);
+        }
+    }
+
+    private void CycleTransitionEffect(int delta)
+    {
+        int idx = Array.IndexOf(AllTransitions, _config.Current.TransitionEffect);
+        if (idx < 0) idx = 0;
+        int next = ((idx + delta) % AllTransitions.Length + AllTransitions.Length) % AllTransitions.Length;
+        _config.Current.TransitionEffect = AllTransitions[next];
+        _config.Save();
+        UpdateFooter();
     }
 
     private void ReloadLibrary()
@@ -710,6 +841,27 @@ public sealed partial class GalleryOverlayWindow : Window
             GalleryLayout.Fan => "FAN",
             GalleryLayout.Grid => "GRID",
             _ => _activeLayout.ToString().ToUpperInvariant()
+        };
+        TransitionPillText.Text = _config.Current.TransitionEffect switch
+        {
+            TransitionEffect.CircleReveal => "CIRCLE REVEAL",
+            TransitionEffect.Crossfade => "CROSSFADE",
+            TransitionEffect.WipeLeft => "WIPE LEFT",
+            TransitionEffect.WipeRight => "WIPE RIGHT",
+            TransitionEffect.WipeUp => "WIPE UP",
+            TransitionEffect.WipeDown => "WIPE DOWN",
+            TransitionEffect.DiagonalWipe => "DIAGONAL WIPE",
+            TransitionEffect.Blinds => "BLINDS",
+            TransitionEffect.Dissolve => "DISSOLVE",
+            TransitionEffect.ZoomIn => "ZOOM IN",
+            TransitionEffect.ZoomOut => "ZOOM OUT",
+            TransitionEffect.SlidePush => "SLIDE PUSH",
+            TransitionEffect.CurtainSplit => "CURTAIN SPLIT",
+            TransitionEffect.DiamondIris => "DIAMOND IRIS",
+            TransitionEffect.ScanlineGlitch => "SCANLINE GLITCH",
+            TransitionEffect.NativeFade => "WINDOWS FADE",
+            TransitionEffect.None => "NO TRANSITION",
+            _ => _config.Current.TransitionEffect.ToString().ToUpperInvariant()
         };
     }
 

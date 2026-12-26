@@ -46,6 +46,7 @@ internal sealed class DesktopTransitionService
         if (monitors.Count == 0)
             return false;
 
+        _log.Info("Transitions", "started", $"Playing {effect} ({duration.TotalSeconds:0.0}s) on WorkerW 0x{workerW:X} across {monitors.Count} monitor(s).", "ok");
         TaskCompletionSource<bool> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         _dispatcher.TryEnqueue(async () =>
@@ -138,8 +139,22 @@ internal sealed class DesktopTransitionService
             // Cloak before attaching to WorkerW so no unprotected window ever flashes on screen.
             Win32.SetCloaked(_hwnd, true);
             Win32.SetToolWindow(_hwnd);
+
+            // Convert style to WS_CHILD and compute coordinates relative to WorkerW's origin.
+            long style = Win32.GetWindowLongPtr(_hwnd, Win32.GWL_STYLE).ToInt64();
+            style = (style & ~(long)(Win32.WS_POPUP | Win32.WS_CAPTION | Win32.WS_THICKFRAME)) | Win32.WS_CHILD;
+            Win32.SetWindowLongPtr(_hwnd, Win32.GWL_STYLE, new nint(style));
             Win32.SetParent(_hwnd, _workerW);
-            appWin.MoveAndResize(new RectInt32(_bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height));
+
+            int relX = _bounds.Left;
+            int relY = _bounds.Top;
+            if (Win32.GetWindowRect(_workerW, out Win32.RECT parentRect))
+            {
+                relX = _bounds.Left - parentRect.Left;
+                relY = _bounds.Top - parentRect.Top;
+            }
+            Win32.SetWindowPos(_hwnd, nint.Zero, relX, relY, _bounds.Width, _bounds.Height,
+                Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE | Win32.SWP_FRAMECHANGED | Win32.SWP_SHOWWINDOW);
         }
 
         public async Task<bool> PrepareAsync(string oldPath, string newPath)

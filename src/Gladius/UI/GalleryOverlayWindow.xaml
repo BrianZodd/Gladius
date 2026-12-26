@@ -51,6 +51,15 @@
                                FontSize="11"
                                FontWeight="SemiBold" />
                 </Border>
+                <Border Background="#1FFFFFFF"
+                        CornerRadius="10"
+                        Padding="8,2"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="TransitionPillText"
+                               Foreground="#CCFFFFFF"
+                               FontSize="11"
+                               FontWeight="SemiBold" />
+                </Border>
                 <TextBlock x:Name="UpdateBadgeText"
                            Foreground="#FF6B6B"
                            FontSize="12"
@@ -84,6 +93,13 @@
                         <TextBlock Text="Tab" Foreground="#E6FFFFFF" FontSize="11" />
                     </Border>
                     <TextBlock Text="Layout" Foreground="#CCFFFFFF" FontSize="11" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Background="#1FFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" Padding="6,2">
+                        <TextBlock Text="T" Foreground="#E6FFFFFF" FontSize="11" />
+                    </Border>
+                    <TextBlock Text="Transition" Foreground="#CCFFFFFF" FontSize="11" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
