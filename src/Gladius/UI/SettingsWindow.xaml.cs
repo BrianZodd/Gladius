@@ -24,9 +24,10 @@ public sealed partial class SettingsWindow : Window
     private readonly DiagnosticLogService _log;
     private readonly Action _openGallery;
 
+    private ReleaseInfo? _latestRelease;
     private bool _loading = true;
 
-    public SettingsWindow(
+    internal SettingsWindow(
         ConfigService config,
         LibraryService library,
         WallpaperService wallpaper,
@@ -321,19 +322,88 @@ public sealed partial class SettingsWindow : Window
 
     private async void OnCheckUpdatesClicked(object sender, RoutedEventArgs e)
     {
+        CheckUpdatesButton.IsEnabled = false;
         UpdateStatusText.Text = "Checking GitHub releases...";
-        ReleaseInfo? latest = await _updates.CheckNowAsync(force: true);
-        if (latest is null)
+        try
         {
-            UpdateStatusText.Text = "Could not reach GitHub.";
+            _latestRelease = await _updates.CheckNowAsync(force: true);
+            if (_latestRelease is null)
+            {
+                UpdateStatusText.Text = "Could not reach GitHub.";
+                InstallUpdateButton.Visibility = Visibility.Collapsed;
+                ReleaseNotesButton.Visibility = Visibility.Collapsed;
+            }
+            else if (UpdateService.IsNewer(_latestRelease.TagName))
+            {
+                UpdateStatusText.Text = $"Update available: {_latestRelease.TagName} (current: v{AppInfo.Version}).";
+                InstallUpdateButton.Visibility = string.IsNullOrWhiteSpace(_latestRelease.InstallerDownloadUrl)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+                ReleaseNotesButton.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdateStatusText.Text = $"Gladius v{AppInfo.Version} is up to date.";
+                InstallUpdateButton.Visibility = Visibility.Collapsed;
+                ReleaseNotesButton.Visibility = string.IsNullOrWhiteSpace(_latestRelease.Body)
+                    ? Visibility.Collapsed
+                    : Visibility.Visible;
+            }
         }
-        else if (UpdateService.IsNewer(latest.TagName))
+        finally
         {
-            UpdateStatusText.Text = $"Update available: {latest.TagName} (current: v{AppInfo.Version}).";
+            CheckUpdatesButton.IsEnabled = true;
         }
-        else
+    }
+
+    private async void OnInstallUpdateClicked(object sender, RoutedEventArgs e)
+    {
+        if (_latestRelease is null)
+            return;
+
+        InstallUpdateButton.IsEnabled = false;
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateProgressBar.Value = 0;
+        UpdateStatusText.Text = $"Downloading Gladius {_latestRelease.TagName}...";
+
+        try
         {
-            UpdateStatusText.Text = $"Gladius v{AppInfo.Version} is up to date.";
+            Progress<double> progress = new(p => UpdateProgressBar.Value = p * 100.0);
+            string setupPath = await _updates.DownloadAndVerifyInstallerAsync(_latestRelease, progress);
+            UpdateStatusText.Text = "Verified checksum. Launching installer...";
+            UpdateService.LaunchInstaller(setupPath);
+            Application.Current.Exit();
         }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = $"Update failed: {ex.Message}";
+            InstallUpdateButton.IsEnabled = true;
+            CheckUpdatesButton.IsEnabled = true;
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async void OnReleaseNotesClicked(object sender, RoutedEventArgs e)
+    {
+        if (_latestRelease is null || Content?.XamlRoot is null)
+            return;
+
+        ContentDialog dialog = new()
+        {
+            Title = $"Gladius {_latestRelease.TagName} — Release Notes",
+            Content = new ScrollViewer
+            {
+                MaxHeight = 360,
+                Content = new TextBlock
+                {
+                    Text = string.IsNullOrWhiteSpace(_latestRelease.Body) ? "No release notes provided." : _latestRelease.Body,
+                    TextWrapping = TextWrapping.Wrap
+                }
+            },
+            CloseButtonText = "Close",
+            XamlRoot = Content.XamlRoot
+        };
+        await dialog.ShowAsync();
     }
 }

@@ -321,14 +321,17 @@
                             <TextBlock x:Name="VersionText" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         </controls:SettingsCard>
 
-                        <controls:SettingsCard Header="Application updates" Description="Check GitHub for the latest stable release.">
+                        <controls:SettingsCard Header="Application updates" Description="Automatically detects new GitHub releases and updates Gladius in place.">
                             <controls:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE896;" /></controls:SettingsCard.HeaderIcon>
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="Check for updates" Click="OnCheckUpdatesClicked" />
+                                <Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="OnCheckUpdatesClicked" />
+                                <Button x:Name="InstallUpdateButton" Content="Download &amp; install" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" Click="OnInstallUpdateClicked" />
+                                <Button x:Name="ReleaseNotesButton" Content="Release notes" Visibility="Collapsed" Click="OnReleaseNotesClicked" />
                                 <HyperlinkButton Content="GitHub Releases" NavigateUri="https://github.com/BrianZodd/Gladius/releases" />
                             </StackPanel>
                         </controls:SettingsCard>
 
+                        <ProgressBar x:Name="UpdateProgressBar" Minimum="0" Maximum="100" Visibility="Collapsed" />
                         <TextBlock x:Name="UpdateStatusText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </Grid>

@@ -1,17 +1,17 @@
 name: release
 
-# Push a tag like v1.0.0 and this builds the Windows bundle and publishes the
-# release. The tag is the trigger *and* the version check: it must match
-# __version__ in gladius.py, or the job fails before building anything.
+# Push a tag like v2.0.0 and this builds the native WinUI 3 Windows installer,
+# generates its SHA-256 digest, and publishes both to GitHub Releases so Gladius's
+# built-in updater can download and verify updates automatically.
 
 on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:            # lets you dry-run the build without tagging
+  workflow_dispatch:
 
 permissions:
-  contents: write               # needed to create the release
+  contents: write
 
 jobs:
   build:
@@ -22,68 +22,43 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-dotnet@v4
         with:
-          python-version: "3.12.10"
+          dotnet-version: "10.0.x"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          python -m pip install -r requirements-dev.txt
-
-      - name: Run tests
-        run: python -m unittest test_gladius test_packaging -v
-
-      - name: Install Inno Setup
-        run: choco install innosetup --yes --no-progress
-
-      - name: Check the tag matches __version__
+      - name: Check the tag matches AppInfo.Version
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}" -replace '^v', ''
-          $src = Select-String -Path gladius.py -Pattern '^__version__\s*=\s*"([^"]+)"'
+          $src = Select-String -Path src/Gladius.Core/AppInfo.cs -Pattern 'Version\s*=\s*"([^"]+)"'
           $ver = $src.Matches[0].Groups[1].Value
           if ($tag -ne $ver) {
-            Write-Error "tag $tag does not match __version__ $ver in gladius.py"
+            Write-Error "tag $tag does not match AppInfo.Version $ver"
             exit 1
           }
-          Write-Host "tag and __version__ agree: $ver"
+          Write-Host "tag and AppInfo.Version agree: $ver"
 
-      - name: Build
-        run: python packaging/build.py
+      - name: Run unit tests
+        run: dotnet test tests/Gladius.Tests/Gladius.Tests.csproj -c Release -p:Platform=x64
 
-      - name: Smoke-test the built exe
+      - name: Publish Gladius (x64)
+        run: dotnet publish src/Gladius/Gladius.csproj -c Release -r win-x64 -p:Platform=x64 --self-contained true -o dist/gladius
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Windows Setup installer
         shell: pwsh
         run: |
-          # A build that cannot even report its own version is not shippable.
-          $out = & .\dist\gladius\gladius.exe --version 2>&1 | Out-String
-          Write-Host "exe reported: $out"
-          if ($out -notmatch 'gladius \d+\.\d+') {
-            Write-Error "the built exe did not report a version"
-            exit 1
-          }
-
-      - name: Verify installer lifecycle
-        shell: pwsh
-        run: |
-          $setup = (Get-ChildItem dist/*-Setup.exe).FullName
-          $testDir = Join-Path $env:RUNNER_TEMP 'Gladius-install-smoke'
-          $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', "/DIR=`"$testDir`"")
-          foreach ($pass in 1..2) {
-            $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
-            if ($process.ExitCode -ne 0) { throw "Installer failed: $($process.ExitCode)" }
-            if (-not (Test-Path "$testDir/gladius.exe")) { throw 'Installed executable missing' }
-            if (-not (Test-Path "$testDir/licenses/pyside-setup/LICENSES/LGPL-3.0-only.txt")) { throw 'LGPL notice missing' }
-          }
-          $version = & "$testDir/gladius.exe" --version 2>&1 | Out-String
-          if ($version -notmatch 'gladius \d+\.\d+') { throw 'Installed executable failed version check' }
-          $process = Start-Process -FilePath "$testDir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode -ne 0) { throw 'Uninstall failed' }
-          $deadline = (Get-Date).AddSeconds(15)
-          while ((Test-Path "$testDir/gladius.exe") -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
-          if (Test-Path "$testDir/gladius.exe") { throw 'Uninstall left executable behind' }
+          $src = Select-String -Path src/Gladius.Core/AppInfo.cs -Pattern 'Version\s*=\s*"([^"]+)"'
+          $ver = $src.Matches[0].Groups[1].Value
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=$ver" "/Odist" packaging/gladius.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Get-Item "dist/Gladius-$ver-Setup.exe"
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($setup.Name)" | Set-Content "$($setup.FullName).sha256" -Encoding ascii
 
       - uses: actions/upload-artifact@v7
         with:
@@ -92,26 +67,13 @@ jobs:
             dist/*-Setup.exe
             dist/*.sha256
 
-      - name: Publish the release
+      - name: Publish the GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" `
-            (Get-ChildItem dist/*-Setup.exe | ForEach-Object { $_.FullName }) `
+            (Get-ChildItem dist/*-Setup.exe, dist/*.sha256 | ForEach-Object { $_.FullName }) `
             --title "Gladius ${{ github.ref_name }}" `
             --generate-notes
-
-      - name: Render winget manifests
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          python packaging/render_manifests.py --from-dist
-
-      - name: Stage the winget manifests for submission
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/upload-artifact@v7
-        with:
-          name: winget-manifests
-          path: dist/manifests/winget

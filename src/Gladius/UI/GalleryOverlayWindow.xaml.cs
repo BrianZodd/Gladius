@@ -59,7 +59,7 @@ public sealed partial class GalleryOverlayWindow : Window
 
     public bool IsPresented => _isPresented;
 
-    public GalleryOverlayWindow(
+    internal GalleryOverlayWindow(
         ConfigService config,
         LibraryService library,
         ThumbCacheService thumbs,
@@ -84,7 +84,7 @@ public sealed partial class GalleryOverlayWindow : Window
     private void ConfigureOverlayWindow()
     {
         _hwnd = WindowNative.GetWindowHandle(this);
-        WindowId winId = Win32Interop.GetWindowIdFromWindow(_hwnd);
+        Microsoft.UI.WindowId winId = Win32Interop.GetWindowIdFromWindow(_hwnd);
         _appWindow = AppWindow.GetFromWindowId(winId);
 
         if (_appWindow.Presenter is OverlappedPresenter presenter)

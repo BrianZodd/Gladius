@@ -130,7 +130,7 @@ internal sealed class DesktopTransitionService
             Content = _canvas;
 
             _hwnd = WindowNative.GetWindowHandle(this);
-            WindowId winId = Win32Interop.GetWindowIdFromWindow(_hwnd);
+            Microsoft.UI.WindowId winId = Win32Interop.GetWindowIdFromWindow(_hwnd);
             AppWindow appWin = AppWindow.GetFromWindowId(winId);
             if (appWin.Presenter is OverlappedPresenter p)
                 p.SetBorderAndTitleBar(false, false);
